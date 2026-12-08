@@ -99,7 +99,7 @@ pip install -r requirements.txt
 请用 **GitHub Desktop** 打开本文件夹进行提交与回退：
 
 1. File → Add local repository  
-2. 选择：`G:\unity_project\RestaurantBusinessAnalytics`  
+2. 选择：`G:\RestaurantBusinessAnalytics`  
 3. 已关联远程后，Publish / Push 即可存档
 
 ## Naming convention

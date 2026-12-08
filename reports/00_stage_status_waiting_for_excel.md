@@ -5,7 +5,7 @@
 
 ## Completed
 
-1. Local project directory: `G:\unity_project\RestaurantBusinessAnalytics`
+1. Local project directory: `G:\RestaurantBusinessAnalytics` (standalone on G:, not under Unity projects)
 2. Git branch initialized: `main`
 3. Python / Streamlit project skeleton and safe `.gitignore`
 4. GitHub remote created (not linked to the Unity training project)
@@ -20,7 +20,7 @@
 ## What you need to do
 
 1. **Save As / copy** an independent Excel from the shared family workbook (do not use the live shared file)
-2. Put it here: `G:\unity_project\RestaurantBusinessAnalytics\data\source_copy\`
+2. Put it here: `G:\RestaurantBusinessAnalytics\data\source_copy\`
 3. Tell me the file name in chat
 
 Next: read-only analysis → Excel structure report → Step 2 design.

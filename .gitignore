@@ -38,6 +38,7 @@ data/exports/**
 *.csv
 !data/demo/**
 !tests/fixtures/**
+!docs/data_research/*.xlsx
 
 # Databases
 *.db

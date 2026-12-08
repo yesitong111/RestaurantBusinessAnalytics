@@ -29,6 +29,8 @@ STANDARD_FIELDS = {
     "channel_other": "其他渠道",
     "remark": "备注",
     "remittance_type": "回款类型",
+    "remittance_date": "回款日期",
+    "remittance_amount": "回款金额",
     "ignore": "忽略该列",
     # reserved platform fields — never auto-confirm
     "order_amount": "订单金额（预留）",
@@ -59,8 +61,11 @@ _NAME_HINTS = [
     (("其他",), "channel_other", "medium"),
     (("收钱吧",), "amount_sqb", "high"),
     (("类型",), "remittance_type", "medium"),
+    (("回款日期", "到账日期"), "remittance_date", "high"),
+    (("回款金额", "结算金额"), "remittance_amount", "high"),
     (("备注", "说明"), "remark", "high"),
-    (("金额", "合计"), "amount", "medium"),
+    (("业务日期", "营业日", "日期"), "biz_date", "high"),
+    (("金额", "合计", "金额(元)"), "amount", "medium"),
 ]
 
 

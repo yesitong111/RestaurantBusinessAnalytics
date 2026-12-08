@@ -222,8 +222,8 @@ def mode_banner() -> None:
         st.markdown(
             """
             <div class="rba-banner rba-demo-banner">
-              <strong>当前为脱敏演示数据</strong>：金额与门店名称为模拟数据，不代表真实经营结果。
-              仅用于功能演示与作品集展示。
+              <strong>合成演示数据</strong>：基于真实 Excel 结构构造；门店名称及金额均为模拟数据，
+              不代表真实经营结果。仅用于功能演示与作品集展示。
             </div>
             """,
             unsafe_allow_html=True,
@@ -457,7 +457,45 @@ def searchable_table(df: pd.DataFrame, key: str, height: int = 360) -> pd.DataFr
         mask = view.astype(str).apply(lambda col: col.str.contains(q, case=False, na=False)).any(axis=1)
         view = view[mask]
     st.dataframe(view, use_container_width=True, hide_index=True, height=height)
+    provenance_explorer(df, key=f"{key}_prov")
     return view
+
+
+def provenance_explorer(df: pd.DataFrame, key: str = "prov") -> None:
+    """Allow inspecting source file / sheet / row for a selected fact row."""
+    if df is None or df.empty:
+        return
+    if "batch_id" not in df.columns or "source_row" not in df.columns:
+        st.caption("当前明细缺少 batch_id/source_row，来源追溯不完整（不编造）。")
+        return
+    with st.expander("查看来源（原始文件 / Sheet / 行号）", expanded=False):
+        from restaurant_analytics.core.provenance_service import explain_fact_row
+
+        options = []
+        for i, row in df.head(200).iterrows():
+            label = (
+                f"batch={int(row['batch_id'])}｜row={row.get('source_row')}｜"
+                f"{row.get('biz_date') or '-'}｜{row.get('category_l2') or row.get('amount_registered') or row.get('amount')}"
+            )
+            options.append((label, i))
+        if not options:
+            st.caption("无可选行")
+            return
+        labels = [o[0] for o in options]
+        pick = st.selectbox("选择明细行", labels, key=f"{key}_pick")
+        idx = options[labels.index(pick)][1]
+        row = df.loc[idx]
+        sheet = row.get("source_sheet")
+        if pd.isna(sheet):
+            sheet = None
+        info = explain_fact_row(
+            batch_id=int(row["batch_id"]),
+            source_row=None if pd.isna(row.get("source_row")) else int(row["source_row"]),
+            source_sheet=None if sheet is None else str(sheet),
+        )
+        if not info.get("complete"):
+            st.warning(info.get("reason") or "来源不完整")
+        st.json(info)
 
 
 def export_csv_button(df: pd.DataFrame, filename_prefix: str, key: str) -> None:

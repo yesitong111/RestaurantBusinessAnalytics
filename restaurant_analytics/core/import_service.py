@@ -12,13 +12,16 @@ from restaurant_analytics.core.data_cleaner import (
     clean_income_rows,
     clean_remit_rows,
 )
-from restaurant_analytics.core.data_mapper import parse_workbook
+from restaurant_analytics.core.adapter_inspect import inspect_structure
+from restaurant_analytics.core.data_mapper import parse_workbook as parse_workbook_legacy
 from restaurant_analytics.core.data_validator import (
     has_blocking_errors,
     summarize_issue_levels,
     validate_parsed,
 )
 from restaurant_analytics.core.excel_reader import inspect_workbook
+from restaurant_analytics.core.mapped_parser import parse_workbook_with_template
+from restaurant_analytics.core.mapping_service import find_template_by_signature, get_template
 from restaurant_analytics.config import is_demo_mode, upload_dir
 from restaurant_analytics.database.db_manager import (
     DEFAULT_DB,
@@ -56,15 +59,87 @@ def upsert_source_file(filename: str, sha256: str, stored_path: str, size_bytes:
     )
 
 
-def preview_import(path: Path, store_code: Optional[str] = None) -> dict[str, Any]:
+def resolve_parse(
+    path: Path,
+    mapping_template_id: Optional[int] = None,
+    prefer_mapped: bool = True,
+) -> dict[str, Any]:
+    """Parse workbook: confirmed mapping template first, else legacy three-template mapper."""
+    init_db()
+    path = Path(path)
+    template = None
+    if mapping_template_id:
+        template = get_template(int(mapping_template_id))
+        if not template or not template.get("confirmed"):
+            raise ValueError("指定的映射模板不存在或尚未确认，不能用于正式解析。")
+    elif prefer_mapped:
+        structure = inspect_structure(path)
+        template = find_template_by_signature(structure.get("workbook_signature", ""))
+
+    if template and template.get("confirmed"):
+        parsed = parse_workbook_with_template(path, template)
+        if parsed.get("mapping_missing_fields"):
+            # still return parsed shell with issues; caller validates
+            parsed["income_template"] = parsed.get("income_template") or "unknown"
+        return parsed
+
+    parsed = parse_workbook_legacy(path)
+    parsed["parser_mode"] = "legacy_template"
+    parsed["mapping_template_id"] = None
+    parsed["mapping_missing_fields"] = []
+    parsed["mapping_warnings"] = []
+    return parsed
+
+
+def preview_import(
+    path: Path,
+    store_code: Optional[str] = None,
+    mapping_template_id: Optional[int] = None,
+    force_legacy: bool = False,
+) -> dict[str, Any]:
     init_db()
     path = Path(path)
     info = inspect_workbook(path)
-    parsed = parse_workbook(path)
+    parsed = resolve_parse(
+        path,
+        mapping_template_id=mapping_template_id,
+        prefer_mapped=not force_legacy,
+    )
     parsed["expense_rows"] = clean_expense_rows(parsed["expense_rows"])
     parsed["income_rows"] = clean_income_rows(parsed["income_rows"])
     parsed["remit_rows"] = clean_remit_rows(parsed["remit_rows"])
     issues = validate_parsed(parsed)
+    # mapping gaps as blocking errors
+    for msg in parsed.get("mapping_missing_fields") or []:
+        issues.append(
+            {
+                "sheet_name": "映射",
+                "source_row": None,
+                "field_name": "mapping",
+                "severity": "error",
+                "issue_code": "mapping_required_missing",
+                "message": msg,
+                "raw_value": None,
+                "normalized_value": None,
+                "suggestion": "请到数据适配中心确认必要字段后保存模板，再导入。",
+                "resolution_status": "open",
+            }
+        )
+    for msg in parsed.get("mapping_warnings") or []:
+        issues.append(
+            {
+                "sheet_name": "映射",
+                "source_row": None,
+                "field_name": "mapping",
+                "severity": "info",
+                "issue_code": "mapping_unconfirmed_skipped",
+                "message": msg,
+                "raw_value": None,
+                "normalized_value": None,
+                "suggestion": "未确认字段已跳过，不进入正式 KPI。",
+                "resolution_status": "open",
+            }
+        )
     metrics = summarize_batch_metrics(
         parsed["expense_rows"], parsed["income_rows"], parsed["remit_rows"]
     )
@@ -85,6 +160,20 @@ def preview_import(path: Path, store_code: Optional[str] = None) -> dict[str, An
         (info.sha256,),
     )
 
+    content_changed = []
+    same_name = fetch_all(
+        """
+        SELECT batch_id, file_sha256, source_filename, status, imported_at
+        FROM import_batches
+        WHERE source_filename = ? AND status = 'imported'
+        ORDER BY batch_id DESC
+        """,
+        (info.filename,),
+    )
+    for row in same_name:
+        if row["file_sha256"] != info.sha256:
+            content_changed.append(dict(row))
+
     return {
         "info": {
             "filename": info.filename,
@@ -99,6 +188,11 @@ def preview_import(path: Path, store_code: Optional[str] = None) -> dict[str, An
         "issues": issues,
         "metrics": metrics,
         "duplicate_batches": [dict(r) for r in duplicates],
+        "content_changed_batches": content_changed,
+        "parser_mode": parsed.get("parser_mode"),
+        "mapping_template_id": parsed.get("mapping_template_id"),
+        "mapping_template_name": parsed.get("mapping_template_name"),
+        "mapping_template_version": parsed.get("mapping_template_version"),
     }
 
 
@@ -109,6 +203,7 @@ def confirm_import(
     import_strategy: str = "append_new_period",
     allow_blocking_errors: bool = False,
     mapping_template_id: Optional[int] = None,
+    force_legacy: bool = False,
 ) -> dict[str, Any]:
     init_db()
     path = Path(path)
@@ -119,7 +214,14 @@ def confirm_import(
     if replace_same_period:
         import_strategy = "replace_store_period"
 
-    preview = preview_import(path, store_code=store_code)
+    preview = preview_import(
+        path,
+        store_code=store_code,
+        mapping_template_id=mapping_template_id,
+        force_legacy=force_legacy,
+    )
+    # auto-bind template id from parse if not passed
+    mapping_template_id = mapping_template_id or preview.get("mapping_template_id")
     if not preview["store"]:
         raise ValueError(f"未知门店代码: {store_code}")
 
@@ -345,6 +447,8 @@ def confirm_import(
         "import_strategy": import_strategy,
         "parser_version": PARSER_VERSION,
         "source_file_id": source_file_id,
+        "mapping_template_id": mapping_template_id,
+        "parser_mode": preview.get("parser_mode"),
     }
 
 

@@ -11,6 +11,7 @@ from restaurant_analytics.config import is_demo_mode
 from restaurant_analytics.core.excel_reader import inspect_workbook, read_sheet_matrix
 from restaurant_analytics.core.data_validator import summarize_issue_levels
 from restaurant_analytics.core.import_service import confirm_import, preview_import
+from restaurant_analytics.core.mapping_service import list_templates
 from restaurant_analytics.database.db_manager import fetch_all, init_db
 from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns
 
@@ -142,7 +143,27 @@ def render() -> None:
 
     st.divider()
     st.subheader("识别结果与门店确认")
-    preview = preview_import(work_path)
+
+    tpls = list_templates()
+    confirmed = [t for t in tpls if t.get("confirmed")]
+    tpl_options = ["自动（有已确认签名模板则使用，否则旧三模板）", "强制旧版三模板解析"]
+    tpl_ids: list[int | None] = [None, None]
+    for t in confirmed:
+        tpl_options.append(
+            f"#{t['template_id']} v{t.get('version') or 1} {t['template_name']}"
+        )
+        tpl_ids.append(int(t["template_id"]))
+    tpl_choice = st.selectbox("解析方式 / 映射模板", tpl_options, index=0)
+    force_legacy = tpl_choice.startswith("强制旧版")
+    mapping_template_id = None
+    if tpl_choice.startswith("#"):
+        mapping_template_id = tpl_ids[tpl_options.index(tpl_choice)]
+
+    preview = preview_import(
+        work_path,
+        mapping_template_id=mapping_template_id,
+        force_legacy=force_legacy,
+    )
     guess = preview.get("store_code_guess")
     default_label = next((label for label, code in store_map.items() if code == guess), None)
     store_label = st.selectbox(
@@ -154,6 +175,9 @@ def render() -> None:
 
     st.write(
         {
+            "解析模式": preview.get("parser_mode"),
+            "映射模板": preview.get("mapping_template_name") or "（未使用）",
+            "模板版本": preview.get("mapping_template_version"),
             "识别收入版式": preview["parsed"]["income_template"],
             "覆盖日期": f"{preview['parsed'].get('coverage_start')} ~ {preview['parsed'].get('coverage_end')}",
             "期间": preview["parsed"].get("period_label"),
@@ -167,6 +191,9 @@ def render() -> None:
     if preview["duplicate_batches"]:
         st.error("检测到相同文件指纹的历史批次。相同内容不能重复累计。")
         st.dataframe(pd.DataFrame(preview["duplicate_batches"]), use_container_width=True)
+    if preview.get("content_changed_batches"):
+        st.warning("检测到同名文件但内容指纹已变化（可能是修正后再上传）。请使用「替换同店同期间」。")
+        st.dataframe(pd.DataFrame(preview["content_changed_batches"]), use_container_width=True)
 
     st.subheader("数据检查结果")
     issues = preview["issues"]
@@ -236,6 +263,8 @@ def render() -> None:
                 store_code=store_code,
                 import_strategy=import_strategy,
                 allow_blocking_errors=allow_errors,
+                mapping_template_id=mapping_template_id or preview.get("mapping_template_id"),
+                force_legacy=force_legacy,
             )
             st.success(
                 f"导入成功：batch_id={result['batch_id']}；"

@@ -15,7 +15,7 @@ def list_templates() -> list[dict[str, Any]]:
     rows = fetch_all(
         """
         SELECT template_id, template_name, store_code, data_type, header_signature,
-               confirmed, notes, created_at, updated_at
+               confirmed, notes, created_at, updated_at, version, parent_template_id
         FROM mapping_templates
         ORDER BY updated_at DESC, template_id DESC
         """
@@ -78,11 +78,27 @@ def save_template(
             + ", ".join(f.get("original_column_name", "") for f in pending[:8])
         )
 
+    # version: bump if same signature already has a confirmed template
+    parent_id = None
+    version = 1
+    prev = fetch_all(
+        """
+        SELECT template_id, version FROM mapping_templates
+        WHERE header_signature = ?
+        ORDER BY COALESCE(version,1) DESC, template_id DESC LIMIT 1
+        """,
+        (header_signature,),
+    )
+    if prev:
+        parent_id = int(prev[0]["template_id"])
+        version = int(prev[0]["version"] or 1) + 1
+
     tid = execute(
         """
         INSERT INTO mapping_templates(
-            template_name, store_code, data_type, header_signature, sheet_hints, confirmed, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            template_name, store_code, data_type, header_signature, sheet_hints, confirmed, notes,
+            version, parent_template_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             template_name,
@@ -92,6 +108,8 @@ def save_template(
             json.dumps(sheet_hints or {}, ensure_ascii=False),
             1 if confirmed else 0,
             notes,
+            version,
+            parent_id,
         ),
     )
     for f in fields:

@@ -61,6 +61,8 @@ def migrate_v13(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "quality_issues", "normalized_value", "TEXT")
     _add_column_if_missing(conn, "quality_issues", "suggestion", "TEXT")
     _add_column_if_missing(conn, "quality_issues", "resolution_status", "TEXT DEFAULT 'open'")
+    _add_column_if_missing(conn, "mapping_templates", "version", "INTEGER DEFAULT 1")
+    _add_column_if_missing(conn, "mapping_templates", "parent_template_id", "INTEGER")
 
     catalog = [
         ("store_excel", "门店手工 Excel 台账", "ledger", "connected", "xlsx 上传/预览/确认", "当前主数据来源"),

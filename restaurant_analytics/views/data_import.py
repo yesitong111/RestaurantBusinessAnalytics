@@ -9,6 +9,7 @@ import streamlit as st
 
 from restaurant_analytics.config import is_demo_mode
 from restaurant_analytics.core.excel_reader import inspect_workbook, read_sheet_matrix
+from restaurant_analytics.core.data_validator import summarize_issue_levels
 from restaurant_analytics.core.import_service import confirm_import, preview_import
 from restaurant_analytics.database.db_manager import fetch_all, init_db
 from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns
@@ -25,6 +26,36 @@ FIELD_MAP_NOTES = """
 - 回款区：单独写入公司回款，不与登记收入合并
 """
 
+SAMPLE_HINT = """
+**推荐练习导入顺序（脱敏样本）**
+1. `练习_果切东沙_2026年11月.xlsx` → 门店选「鲜切果坊·东沙店」
+2. `练习_米线下沙宝龙_2026年11月.xlsx` → 门店选「云起米线·下沙店」
+3. `练习_米线东沙_2026年11月.xlsx` → 门店选「云起米线·东沙店」（与果切东沙不是同一家）
+"""
+
+
+def _list_sample_files() -> list[Path]:
+    dirs = [
+        ROOT / "data" / "test_ledgers",
+        ROOT / "data" / "samples",
+        ROOT / "data" / "demo",
+    ]
+    files: list[Path] = []
+    for d in dirs:
+        if not d.exists():
+            continue
+        files.extend(sorted(d.glob("测试_*.xlsx")))
+        files.extend(sorted(d.glob("练习_*.xlsx")))
+        files.extend(sorted(d.glob("demo_*.xlsx")))
+    seen = set()
+    out = []
+    for p in files:
+        if p.name in seen:
+            continue
+        seen.add(p.name)
+        out.append(p)
+    return out
+
 
 def render() -> None:
     page_header(
@@ -38,10 +69,11 @@ def render() -> None:
         **上传说明**
         - 支持 `.xlsx` 月度台账（含 支出 / 收入 / 汇总）
         - 请使用副本，不要上传正在共用编辑的原共享表
-        - 真实模式需手动选择文件；系统不会自动导入 `data/source_copy`
+        - 可用「练习样本（脱敏）」先把系统跑通；真实模式也不会自动读 `data/source_copy`
         """
     )
     st.info(FIELD_MAP_NOTES)
+    st.markdown(SAMPLE_HINT)
 
     stores = fetch_all(
         "SELECT store_code, brand_name, store_name, business_type FROM stores ORDER BY store_id"
@@ -50,35 +82,44 @@ def render() -> None:
         f"{r['brand_name']}·{r['store_name']}（{r['store_code']}）": r["store_code"] for r in stores
     }
 
-    demo_dir = ROOT / "data" / "demo"
-    demo_files = sorted(demo_dir.glob("demo_*.xlsx")) if demo_dir.exists() else []
-
-    options = ["上传文件"]
-    if is_demo_mode():
-        options.append("演示数据目录")
+    sample_files = _list_sample_files()
+    options = ["上传文件", "练习样本（脱敏）"]
+    if is_demo_mode() and (ROOT / "data" / "demo").exists():
+        # keep alias for demo users
+        pass
     source = st.radio("选择数据来源", options, horizontal=True)
 
     uploaded = None
-    selected_demo = None
+    selected_sample = None
     if source == "上传文件":
         uploaded = st.file_uploader("上传 .xlsx 台账", type=["xlsx"])
     else:
-        selected_demo = st.selectbox(
-            "选择演示文件",
-            options=demo_files,
+        if not sample_files:
+            empty_state(
+                "未找到练习样本",
+                "请先运行：python scripts/generate_demo_data.py",
+            )
+            return
+        selected_sample = st.selectbox(
+            "选择练习样本文件",
+            options=sample_files,
             format_func=lambda p: p.name if p else "",
         )
+        st.caption(f"文件路径：{selected_sample}")
 
     work_path = None
     if uploaded is not None:
         tmp = Path(tempfile.gettempdir()) / f"rba_upload_{uploaded.name}"
         tmp.write_bytes(uploaded.getbuffer())
         work_path = tmp
-    elif selected_demo is not None:
-        work_path = Path(selected_demo)
+    elif selected_sample is not None:
+        work_path = Path(selected_sample)
 
     if work_path is None:
-        empty_state("请先选择文件", "演示模式可选 data/demo；本地真实模式请手动上传副本。")
+        empty_state(
+            "请先选择文件",
+            "推荐：选择「练习样本（脱敏）」导入 1～2 个文件后，再去经营总览查看。",
+        )
         return
 
     info = inspect_workbook(work_path)
@@ -124,26 +165,83 @@ def render() -> None:
     )
 
     if preview["duplicate_batches"]:
-        st.error("检测到相同文件指纹的历史批次。确认导入将被拒绝，请先撤销旧批次。")
+        st.error("检测到相同文件指纹的历史批次。相同内容不能重复累计。")
         st.dataframe(pd.DataFrame(preview["duplicate_batches"]), use_container_width=True)
 
     st.subheader("数据检查结果")
     issues = preview["issues"]
+    levels = summarize_issue_levels(issues)
+    st.write(
+        {
+            "阻断 error": levels.get("error", 0),
+            "警告 warning": levels.get("warning", 0),
+            "提示 info": levels.get("info", 0),
+            "工作假设 assumption": levels.get("assumption", 0),
+        }
+    )
     if not issues:
         st.success("未发现异常（或仅有可通过的提示）。")
     else:
         st.dataframe(rename_columns(pd.DataFrame(issues)), use_container_width=True, hide_index=True)
-        st.caption(f"共 {len(issues)} 条检查记录（业务含义问题不会被自动改正）")
+        st.caption("日期前向填充记为 assumption，不是阻断错误。业务含义问题不会被自动改正。")
 
-    replace = st.checkbox("若同门店同月份已有导入批次，先撤销旧批次再导入", value=False)
-    confirm = st.checkbox("我已核对预览与检查结果，确认写入当前数据模式数据库", value=False)
+    st.subheader("导入策略（防同月重复累计）")
+    strategy_label = st.radio(
+        "选择策略",
+        [
+            "新增期间（append_new_period）",
+            "替换同店同期间（replace_store_period）",
+            "取消导入（cancel）",
+        ],
+        index=0,
+    )
+    strategy_map = {
+        "新增期间（append_new_period）": "append_new_period",
+        "替换同店同期间（replace_store_period）": "replace_store_period",
+        "取消导入（cancel）": "cancel",
+    }
+    import_strategy = strategy_map[strategy_label]
+    st.caption(
+        "若同店同月已有数据且你上传的是修正版，必须选「替换」，否则系统会拒绝静默追加。"
+    )
+    if import_strategy == "replace_store_period":
+        st.warning(
+            "替换将先撤销该门店该期间旧批次，再写入新批次；操作会记入审计日志，且可从备份恢复。"
+        )
 
-    if st.button("确认导入数据库", type="primary", disabled=not confirm):
+    allow_errors = st.checkbox(
+        "强制导入（存在阻断级 error 时仍写入，不推荐）",
+        value=False,
+    )
+    confirm = st.checkbox("我已核对预览、质量分级与导入策略，确认写入当前模式数据库", value=False)
+
+    st.subheader("导入前影响预览")
+    st.write(
+        {
+            "门店": store_label,
+            "期间": preview["parsed"].get("period_label"),
+            "策略": import_strategy,
+            "预计写入行数": len(preview["parsed"]["expense_rows"])
+            + len(preview["parsed"]["income_rows"])
+            + len(preview["parsed"]["remit_rows"]),
+            "预览指标": preview["metrics"],
+            "阻断错误数": levels.get("error", 0),
+        }
+    )
+
+    if st.button("确认导入数据库", type="primary", disabled=not confirm or import_strategy == "cancel"):
         try:
-            result = confirm_import(work_path, store_code=store_code, replace_same_period=replace)
-            st.success(
-                f"导入成功：batch_id={result['batch_id']}，异常记录 {result['issue_count']} 条"
+            result = confirm_import(
+                work_path,
+                store_code=store_code,
+                import_strategy=import_strategy,
+                allow_blocking_errors=allow_errors,
             )
-            st.json(result["metrics"])
+            st.success(
+                f"导入成功：batch_id={result['batch_id']}；"
+                f"strategy={result.get('import_strategy')}；"
+                f"error/warning={result['issue_count']}"
+            )
+            st.json({"metrics": result["metrics"], "issue_levels": result.get("issue_levels")})
         except Exception as exc:  # noqa: BLE001
             st.error(str(exc))

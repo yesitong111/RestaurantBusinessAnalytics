@@ -37,6 +37,8 @@ data/exports/**
 *.xlsm
 *.csv
 !data/demo/**
+!data/samples/**
+!data/test_ledgers/**
 !tests/fixtures/**
 !docs/data_research/*.xlsx
 

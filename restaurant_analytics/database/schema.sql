@@ -100,7 +100,58 @@ CREATE TABLE IF NOT EXISTS operation_logs (
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- V1.3: source file registry (L0)
+CREATE TABLE IF NOT EXISTS source_files (
+    source_file_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_sha256 TEXT NOT NULL UNIQUE,
+    original_filename TEXT NOT NULL,
+    stored_path TEXT,
+    size_bytes INTEGER,
+    first_seen_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    last_seen_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- V1.3: mapping templates confirmed by user
+CREATE TABLE IF NOT EXISTS mapping_templates (
+    template_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_name TEXT NOT NULL,
+    store_code TEXT,
+    data_type TEXT NOT NULL DEFAULT 'monthly_ledger',
+    header_signature TEXT NOT NULL,
+    sheet_hints TEXT,
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS mapping_template_fields (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id INTEGER NOT NULL,
+    source_sheet TEXT,
+    original_column_name TEXT NOT NULL,
+    column_index INTEGER,
+    sample_values TEXT,
+    standard_field TEXT,
+    mapping_status TEXT NOT NULL DEFAULT 'pending', -- recommended|confirmed|pending|ignored
+    confidence TEXT, -- high|medium|low
+    notes TEXT,
+    FOREIGN KEY (template_id) REFERENCES mapping_templates(template_id)
+);
+
+-- V1.3: data source catalog (product registry, not fake APIs)
+CREATE TABLE IF NOT EXISTS data_source_catalog (
+    source_key TEXT PRIMARY KEY,
+    source_name TEXT NOT NULL,
+    category TEXT,
+    status TEXT NOT NULL, -- connected|pending_export|not_connected
+    import_method TEXT,
+    notes TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_expense_store_date ON expense_lines(store_id, biz_date);
 CREATE INDEX IF NOT EXISTS idx_income_store_date ON income_daily(store_id, biz_date);
 CREATE INDEX IF NOT EXISTS idx_batches_hash ON import_batches(file_sha256);
 CREATE INDEX IF NOT EXISTS idx_batches_status ON import_batches(status);
+CREATE INDEX IF NOT EXISTS idx_mapping_sig ON mapping_templates(header_signature);

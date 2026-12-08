@@ -37,11 +37,55 @@ def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
     return conn
 
 
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return {r[1] for r in rows}
+
+
+def _add_column_if_missing(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
+    if column not in _table_columns(conn, table):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
+def migrate_v13(conn: sqlite3.Connection) -> None:
+    """Backward-compatible column upgrades for V1.3 provenance & import strategy."""
+    _add_column_if_missing(conn, "import_batches", "source_file_id", "INTEGER")
+    _add_column_if_missing(conn, "import_batches", "mapping_template_id", "INTEGER")
+    _add_column_if_missing(conn, "import_batches", "parser_version", "TEXT")
+    _add_column_if_missing(conn, "import_batches", "import_strategy", "TEXT")
+    _add_column_if_missing(conn, "import_batches", "error_count", "INTEGER DEFAULT 0")
+    _add_column_if_missing(conn, "import_batches", "warning_count", "INTEGER DEFAULT 0")
+    _add_column_if_missing(conn, "expense_lines", "source_sheet", "TEXT")
+    _add_column_if_missing(conn, "income_daily", "source_sheet", "TEXT")
+    _add_column_if_missing(conn, "income_remittance", "source_sheet", "TEXT")
+    _add_column_if_missing(conn, "quality_issues", "normalized_value", "TEXT")
+    _add_column_if_missing(conn, "quality_issues", "suggestion", "TEXT")
+    _add_column_if_missing(conn, "quality_issues", "resolution_status", "TEXT DEFAULT 'open'")
+
+    catalog = [
+        ("store_excel", "门店手工 Excel 台账", "ledger", "connected", "xlsx 上传/预览/确认", "当前主数据来源"),
+        ("meituan_ops", "美团经营报表", "platform", "pending_export", "待合法导出文件", "未接入；勿伪造 API 状态"),
+        ("meituan_flash", "美团闪购报表", "platform", "not_connected", "待合法导出文件", "未接入"),
+        ("diianzhuoma", "点桌码堂食数据", "dine_in", "not_connected", "待合法导出文件", "未接入"),
+        ("purchase_report", "采购专项报表", "supply", "not_connected", "可选", "可能与支出表重叠，需确认"),
+    ]
+    for row in catalog:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO data_source_catalog
+            (source_key, source_name, category, status, import_method, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            row,
+        )
+
+
 def init_db(db_path: Optional[Path] = None) -> Path:
     path = resolve_db(db_path)
     schema_sql = SCHEMA.read_text(encoding="utf-8")
     with get_connection(path) as conn:
         conn.executescript(schema_sql)
+        migrate_v13(conn)
         for code, brand, store, btype in DEMO_STORES:
             conn.execute(
                 """

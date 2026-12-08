@@ -16,12 +16,17 @@ from restaurant_analytics.core.analytics import (
 )
 from restaurant_analytics.database.db_manager import init_db
 from restaurant_analytics.ui_utils import (
+    chart_donut,
+    chart_hbar,
+    chart_income_trend,
     empty_state,
     export_csv_button,
+    import_guide_panel,
     kpi_card,
     meta_strip,
     page_header,
     searchable_table,
+    section_title,
     style_fig,
 )
 
@@ -40,8 +45,8 @@ def render() -> None:
     }
     c1, c2, c3 = st.columns([2, 1, 1])
     label = c1.selectbox("选择门店", list(options.keys()))
-    start = c2.date_input("开始日期", value=None, key="store_start")
-    end = c3.date_input("结束日期", value=None, key="store_end")
+    start = c2.date_input("开始日期", value=None, key="store_start", format="YYYY-MM-DD")
+    end = c3.date_input("结束日期", value=None, key="store_end", format="YYYY-MM-DD")
     store = options[label]
     store_ids = [store["store_id"]]
     start_s = start.isoformat() if start else None
@@ -53,9 +58,7 @@ def render() -> None:
     kpi = kpi_snapshot(expense, income, remit)
     meta_strip(kpi["coverage_start"], kpi["coverage_end"], last_import_time())
 
-    st.markdown(
-        f"**业态：** {store.get('business_type') or '-'} ｜ **门店代码：** `{store['store_code']}`"
-    )
+    st.caption(f"业态：{store.get('business_type') or '-'} ｜ 门店代码：{store['store_code']}")
     if not income.empty:
         templates = sorted(income["template_type"].dropna().unique())
         st.info(
@@ -65,7 +68,11 @@ def render() -> None:
         )
 
     if kpi["store_count"] == 0 and expense.empty and income.empty:
-        empty_state("该门店在当前筛选下暂无可计算数据")
+        empty_state(
+            "该门店在当前筛选下暂无可计算数据",
+            "请先到「数据导入」导入对应门店的练习样本或真实台账。",
+        )
+        import_guide_panel()
         return
 
     m1, m2, m3 = st.columns(3)
@@ -75,7 +82,7 @@ def render() -> None:
 
     a, b = st.columns(2)
     with a:
-        st.markdown("#### 收入趋势")
+        section_title("收入趋势")
         if income.empty:
             empty_state("暂无收入数据")
         else:
@@ -84,24 +91,16 @@ def render() -> None:
                 .sum()
                 .sort_values("biz_date")
             )
-            fig = px.line(
-                trend,
-                x="biz_date",
-                y="amount_registered",
-                markers=True,
-                labels={"biz_date": "日期", "amount_registered": "登记收入（元）"},
-            )
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            st.plotly_chart(chart_income_trend(trend), use_container_width=True)
     with b:
-        st.markdown("#### 一级支出分类")
+        section_title("一级支出分类")
         if expense.empty:
             empty_state("暂无支出数据")
         else:
             cat = expense.groupby("category_l1", as_index=False)["amount"].sum()
-            fig = px.pie(cat, names="category_l1", values="amount", hole=0.4)
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            st.plotly_chart(chart_donut(cat, "category_l1", "amount"), use_container_width=True)
 
-    st.markdown("#### 二级目录支出排行")
+    section_title("二级目录支出排行")
     if expense.empty:
         empty_state("暂无二级目录数据")
     else:
@@ -111,28 +110,31 @@ def render() -> None:
             .sort_values("amount", ascending=False)
             .head(15)
         )
-        fig = px.bar(
-            top,
-            x="amount",
-            y="category_l2",
-            orientation="h",
-            labels={"amount": "支出（元）", "category_l2": "二级目录"},
+        st.plotly_chart(
+            chart_hbar(top, "category_l2", "amount", "支出（元）"),
+            use_container_width=True,
         )
-        st.plotly_chart(style_fig(fig), use_container_width=True)
 
-    st.markdown("#### 收入来源构成")
+    section_title("收入来源构成")
     channels = channel_breakdown(income)
     if channels.empty or channels["金额"].sum() == 0:
         st.caption("当前门店模板不含果切渠道拆分字段，故不展示渠道构成（不补零伪装）。")
     else:
-        fig = px.bar(channels, x="渠道", y="金额")
+        fig = px.bar(
+            channels,
+            x="渠道",
+            y="金额",
+            text_auto=".2s",
+            labels={"金额": "金额（元）"},
+        )
+        fig.update_traces(marker_color="#0F766E")
         st.plotly_chart(style_fig(fig), use_container_width=True)
 
     if not income.empty and (income["template_type"] == "total_plus_sqb").any():
         sqb = float(income["amount_sqb"].fillna(0).sum())
         st.caption(f"收钱吧合计：¥{sqb:,.2f}（已按 Excel 规则计入登记收入工作假设）")
 
-    st.markdown("#### 门店经营明细")
+    section_title("门店经营明细")
     tabs = st.tabs(["收入明细", "支出明细", "回款明细"])
     with tabs[0]:
         searchable_table(income, "store_inc")

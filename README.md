@@ -20,18 +20,16 @@ cd G:\RestaurantBusinessAnalytics
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
-python scripts\generate_demo_data.py
 ```
 
-2. 双击 `run_demo.bat`，或：
+2. **双击 `run_demo.bat`**
 
-```powershell
-$env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
-$env:RBA_DATA_MODE = "demo"
-streamlit run restaurant_analytics\app.py
-```
+脚本会自动：生成 `data/test_ledgers/` 脱敏测试台账 → 预装演示数据库 → 启动系统。  
+打开后经营总览 / 门店 / 收入 / 支出等模块**应已有数据**，无需手动逐个上传。
 
-打开后可在「经营总览」装载演示数据。界面会标明：**演示模式（脱敏数据）**。
+界面会标明：**演示模式（脱敏数据）**。金额为估算脱敏数据，不代表真实经营结果。
+
+测试台账目录：`data/test_ledgers/`（版式对齐真实台账，仅用于功能展示）。
 
 ### 本地真实数据模式（仅本机）
 

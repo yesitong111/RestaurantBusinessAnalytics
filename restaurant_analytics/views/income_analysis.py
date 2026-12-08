@@ -15,13 +15,18 @@ from restaurant_analytics.core.analytics import (
 )
 from restaurant_analytics.database.db_manager import init_db
 from restaurant_analytics.ui_utils import (
+    chart_donut,
+    chart_hbar,
+    chart_income_trend,
     empty_state,
     export_csv_button,
+    import_guide_panel,
     kpi_card,
     meta_strip,
     page_header,
     render_filter_bar,
     searchable_table,
+    section_title,
     style_fig,
 )
 
@@ -46,7 +51,8 @@ def render() -> None:
     )
 
     if income.empty and remit.empty:
-        empty_state("暂无可计算收入数据")
+        empty_state("暂无可计算收入数据", "请先导入练习样本或真实台账。")
+        import_guide_panel()
         return
 
     templates = sorted(income["template_type"].dropna().unique()) if not income.empty else []
@@ -65,7 +71,7 @@ def render() -> None:
 
     a, b = st.columns(2)
     with a:
-        st.markdown("#### 按日登记收入")
+        section_title("按日登记收入")
         if income.empty:
             empty_state("暂无日度收入")
         else:
@@ -74,18 +80,11 @@ def render() -> None:
                 .sum()
                 .sort_values("biz_date")
             )
-            fig = px.line(
-                daily,
-                x="biz_date",
-                y="amount_registered",
-                markers=True,
-                labels={"biz_date": "日期", "amount_registered": "登记收入（元）"},
-            )
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            st.plotly_chart(chart_income_trend(daily), use_container_width=True)
             with st.expander("查看日汇总明细"):
                 searchable_table(daily, "inc_daily")
     with b:
-        st.markdown("#### 按月汇总")
+        section_title("按月汇总")
         monthly = monthly_income(income)
         if monthly.empty:
             empty_state("暂无月度收入")
@@ -106,7 +105,7 @@ def render() -> None:
 
     c, d = st.columns(2)
     with c:
-        st.markdown("#### 门店比较")
+        section_title("门店比较")
         if income.empty:
             empty_state("暂无门店收入")
         else:
@@ -115,31 +114,21 @@ def render() -> None:
                     "amount_registered"
                 ]
                 .sum()
-                .sort_values("amount_registered", ascending=False)
             )
-            fig = px.bar(
-                by_store,
-                x="store_label",
-                y="amount_registered",
-                color="business_type",
-                hover_data=["template_type"],
-                labels={
-                    "store_label": "门店",
-                    "amount_registered": "登记收入（元）",
-                    "business_type": "业态",
-                },
+            st.plotly_chart(
+                chart_hbar(by_store, "store_label", "amount_registered", "登记收入（元）"),
+                use_container_width=True,
             )
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            st.caption("悬停明细可在表格中核对；业态不同请勿简单横向对比。")
     with d:
-        st.markdown("#### 收入来源构成（果切渠道模板）")
+        section_title("收入来源构成（果切渠道模板）")
         channels = channel_breakdown(income)
         if channels.empty or channels["金额"].sum() == 0:
             st.caption("当前筛选无 fruit_channels 数据，不展示来源构成。")
         else:
-            fig = px.pie(channels, names="渠道", values="金额", hole=0.4)
-            st.plotly_chart(style_fig(fig), use_container_width=True)
+            st.plotly_chart(chart_donut(channels, "渠道", "金额"), use_container_width=True)
 
-    st.markdown("#### 收入明细")
+    section_title("收入明细")
     t1, t2 = st.tabs(["登记收入明细", "公司回款明细"])
     with t1:
         searchable_table(income, "inc_detail")

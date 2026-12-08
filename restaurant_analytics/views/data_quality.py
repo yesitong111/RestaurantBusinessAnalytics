@@ -4,17 +4,21 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from restaurant_analytics.database.db_manager import fetch_all, init_db
+from restaurant_analytics.database.db_manager import execute, fetch_all, init_db
 from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns, status_tag
 
 
 def render() -> None:
-    page_header("数据质量", "缺失/格式/重复/未知分类等异常可查看详情；不自动改业务金额")
+    page_header(
+        "数据质量",
+        "按 Error / Warning / Info / Assumption 分级；可查看原值与建议；不自动改业务金额",
+    )
     init_db()
 
     batches = fetch_all(
         """
-        SELECT b.batch_id, b.source_filename, b.status, b.row_count, b.issue_count, b.imported_at,
+        SELECT b.batch_id, b.source_filename, b.status, b.row_count, b.issue_count,
+               b.error_count, b.warning_count, b.imported_at,
                s.brand_name, s.store_name
         FROM import_batches b
         LEFT JOIN stores s ON s.store_id = b.store_id
@@ -36,7 +40,8 @@ def render() -> None:
 
     issues = fetch_all(
         """
-        SELECT severity, issue_code, sheet_name, source_row, field_name, message, raw_value
+        SELECT id, severity, issue_code, sheet_name, source_row, field_name, message,
+               raw_value, normalized_value, suggestion, resolution_status
         FROM quality_issues WHERE batch_id = ? ORDER BY id
         """,
         (batch_id,),
@@ -47,50 +52,56 @@ def render() -> None:
     income_n = fetch_all("SELECT COUNT(*) AS c FROM income_daily WHERE batch_id=?", (batch_id,))[0]["c"]
     remit_n = fetch_all("SELECT COUNT(*) AS c FROM income_remittance WHERE batch_id=?", (batch_id,))[0]["c"]
 
-    def count_code(*codes):
+    def count_sev(sev: str) -> int:
         if idf.empty:
             return 0
-        return int(idf["issue_code"].isin(codes).sum())
+        return int((idf["severity"] == sev).sum())
 
-    error_n = int((idf["severity"] == "error").sum()) if not idf.empty else 0
-    warn_n = int((idf["severity"] == "warning").sum()) if not idf.empty else 0
-    info_n = int((idf["severity"] == "info").sum()) if not idf.empty else 0
-
-    total_rows = expense_n + income_n + remit_n
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("数据总行数", total_rows)
-    c2.metric("异常(error)", error_n)
-    c3.metric("缺失相关", count_code("missing_date", "missing_l1", "income_missing_date", "income_amount_missing"))
-    c4.metric("疑似重复", count_code("possible_duplicate"))
-    c5.metric("未知/异常分类", count_code("unexpected_l1"))
-    c6.metric("待确认", warn_n + info_n)
-
-    st.caption(
-        f"金额无法解析 / 负数：{count_code('amount_invalid','negative_amount')}；"
-        f"日期填充提示：{count_code('date_forward_filled')}；"
-        f"模板未知：{count_code('unknown_income_template')}；"
-        f"导入时间 {batch['imported_at']}"
-    )
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("数据总行数", expense_n + income_n + remit_n)
+    c2.metric("Error", count_sev("error"))
+    c3.metric("Warning", count_sev("warning"))
+    c4.metric("Info", count_sev("info"))
+    c5.metric("Assumption", count_sev("assumption"))
+    st.caption(f"导入时间 {batch['imported_at']}｜批次 issue_count(仅 error+warning)={batch['issue_count']}")
 
     st.subheader("异常与提示明细")
     if idf.empty:
         st.success("该批次没有质量问题记录。")
     else:
         severity = st.multiselect(
-            "按级别过滤", ["error", "warning", "info"], default=["error", "warning", "info"]
+            "按级别过滤",
+            ["error", "warning", "info", "assumption"],
+            default=["error", "warning"],
         )
         view = idf[idf["severity"].isin(severity)] if severity else idf
-        # show tags in caption sample
         st.markdown(
             " ".join(status_tag(s) for s in sorted(view["severity"].unique())),
             unsafe_allow_html=True,
         )
         st.dataframe(rename_columns(view), use_container_width=True, hide_index=True)
 
+        st.subheader("人工确认处理状态")
+        open_ids = []
+        if "id" in view.columns and "resolution_status" in view.columns:
+            open_ids = view[view["resolution_status"].fillna("open") == "open"]["id"].tolist()
+        if open_ids:
+            pick = st.multiselect("选择要标记为已确认的问题 ID", open_ids)
+            if st.button("标记为已确认（acknowledged）") and pick:
+                for i in pick:
+                    execute(
+                        "UPDATE quality_issues SET resolution_status='acknowledged' WHERE id=?",
+                        (int(i),),
+                    )
+                st.success(f"已更新 {len(pick)} 条")
+                st.rerun()
+
     st.markdown(
         """
         **处理原则**
-        - 可自动：去空格、常见二级目录别名、日期前向填充（标记 info）
-        - 不自动：金额高低异常、业务分类对错、结余口径争议
+        - Error：默认阻断正式导入  
+        - Warning：可导入但需可见  
+        - Info / Assumption：如日期前向填充，属声明假设，不是严重错误  
+        - 系统不自动改写业务含义不清的金额  
         """
     )

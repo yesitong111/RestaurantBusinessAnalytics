@@ -13,7 +13,11 @@ from restaurant_analytics.core.data_cleaner import (
     clean_remit_rows,
 )
 from restaurant_analytics.core.data_mapper import parse_workbook
-from restaurant_analytics.core.data_validator import validate_parsed
+from restaurant_analytics.core.data_validator import (
+    has_blocking_errors,
+    summarize_issue_levels,
+    validate_parsed,
+)
 from restaurant_analytics.core.excel_reader import inspect_workbook
 from restaurant_analytics.config import is_demo_mode, upload_dir
 from restaurant_analytics.database.db_manager import (
@@ -26,6 +30,30 @@ from restaurant_analytics.database.db_manager import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
+PARSER_VERSION = "v1.3.0"
+
+# append_new_period | replace_store_period | cancel
+ImportStrategy = str
+
+
+def upsert_source_file(filename: str, sha256: str, stored_path: str, size_bytes: int) -> int:
+    init_db()
+    existing = fetch_all("SELECT source_file_id FROM source_files WHERE file_sha256 = ?", (sha256,))
+    if existing:
+        execute(
+            "UPDATE source_files SET last_seen_at = datetime('now','localtime'), stored_path = ?, original_filename = ? WHERE file_sha256 = ?",
+            (stored_path, filename, sha256),
+        )
+        return int(existing[0]["source_file_id"])
+    return int(
+        execute(
+            """
+            INSERT INTO source_files(file_sha256, original_filename, stored_path, size_bytes)
+            VALUES (?, ?, ?, ?)
+            """,
+            (sha256, filename, stored_path, size_bytes),
+        )
+    )
 
 
 def preview_import(path: Path, store_code: Optional[str] = None) -> dict[str, Any]:
@@ -78,9 +106,19 @@ def confirm_import(
     path: Path,
     store_code: str,
     replace_same_period: bool = False,
+    import_strategy: str = "append_new_period",
+    allow_blocking_errors: bool = False,
+    mapping_template_id: Optional[int] = None,
 ) -> dict[str, Any]:
     init_db()
     path = Path(path)
+    if import_strategy == "cancel":
+        raise ValueError("已选择取消导入")
+
+    # backward compatible flag
+    if replace_same_period:
+        import_strategy = "replace_store_period"
+
     preview = preview_import(path, store_code=store_code)
     if not preview["store"]:
         raise ValueError(f"未知门店代码: {store_code}")
@@ -88,16 +126,40 @@ def confirm_import(
     store_id = preview["store"]["store_id"]
     parsed = preview["parsed"]
     info = preview["info"]
+    levels = summarize_issue_levels(preview["issues"])
+    preview["issue_levels"] = levels
+
+    if has_blocking_errors(preview["issues"]) and not allow_blocking_errors:
+        raise ValueError(
+            f"存在 {levels.get('error', 0)} 条阻断级错误，默认不能进入正式统计。"
+            "请先在数据质量/适配中心处理，或显式勾选强制导入（不推荐）。"
+        )
 
     # duplicate file hash hard-stop unless already revoked
     if preview["duplicate_batches"]:
         active = [b for b in preview["duplicate_batches"] if b["status"] == "imported"]
         if active:
             raise ValueError(
-                f"相同文件已导入（batch_id={active[0]['batch_id']}）。如需重导请先撤销旧批次。"
+                f"相同文件已导入（batch_id={active[0]['batch_id']}）。"
+                "若内容已修正请先撤销旧批次，或使用「替换同店同期间」策略。"
             )
 
-    if replace_same_period and parsed.get("period_label"):
+    # same store+period duplicate check for append strategy
+    if import_strategy == "append_new_period" and parsed.get("period_label"):
+        period_hits = fetch_all(
+            """
+            SELECT batch_id, source_filename FROM import_batches
+            WHERE store_id = ? AND period_label = ? AND status = 'imported'
+            """,
+            (store_id, parsed["period_label"]),
+        )
+        if period_hits:
+            raise ValueError(
+                f"门店已有 {parsed['period_label']} 导入批次（batch_id={period_hits[0]['batch_id']}）。"
+                "为避免金额重复累计，请改用「替换同店同期间」，或先撤销旧批次。"
+            )
+
+    if import_strategy == "replace_store_period" and parsed.get("period_label"):
         old = fetch_all(
             """
             SELECT batch_id FROM import_batches
@@ -107,6 +169,14 @@ def confirm_import(
         )
         for row in old:
             revoke_batch(row["batch_id"])
+            execute(
+                "INSERT INTO operation_logs(action, batch_id, detail) VALUES (?, ?, ?)",
+                (
+                    "replace_prepare",
+                    row["batch_id"],
+                    f"revoked before replace for period={parsed.get('period_label')}",
+                ),
+            )
 
     uploads = upload_dir()
     uploads.mkdir(parents=True, exist_ok=True)
@@ -114,18 +184,25 @@ def confirm_import(
     if path.resolve() != stored.resolve():
         shutil.copy2(path, stored)
 
+    source_file_id = upsert_source_file(
+        info["filename"], info["sha256"], str(stored), int(info["size_bytes"])
+    )
+
     row_count = (
         len(parsed["expense_rows"]) + len(parsed["income_rows"]) + len(parsed["remit_rows"])
     )
-    issue_count = len(preview["issues"])
+    # issue_count keeps total; error/warning separated for UI
+    issue_count = levels.get("error", 0) + levels.get("warning", 0)
 
     batch_id = execute(
         """
         INSERT INTO import_batches(
             source_filename, file_sha256, stored_path, sheet_names, data_type,
             store_id, period_label, coverage_start, coverage_end,
-            row_count, issue_count, status, notes
-        ) VALUES (?, ?, ?, ?, 'monthly_ledger', ?, ?, ?, ?, ?, ?, 'imported', ?)
+            row_count, issue_count, status, notes,
+            source_file_id, mapping_template_id, parser_version, import_strategy,
+            error_count, warning_count
+        ) VALUES (?, ?, ?, ?, 'monthly_ledger', ?, ?, ?, ?, ?, ?, 'imported', ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             info["filename"],
@@ -139,6 +216,12 @@ def confirm_import(
             row_count,
             issue_count,
             json.dumps(preview["metrics"], ensure_ascii=False),
+            source_file_id,
+            mapping_template_id,
+            PARSER_VERSION,
+            import_strategy,
+            levels.get("error", 0),
+            levels.get("warning", 0),
         ),
     )
 
@@ -153,6 +236,7 @@ def confirm_import(
             r.get("amount"),
             r.get("remark"),
             r.get("source_row"),
+            r.get("source_sheet") or "支出",
         )
         for r in parsed["expense_rows"]
     ]
@@ -160,8 +244,8 @@ def confirm_import(
         """
         INSERT INTO expense_lines(
             batch_id, store_id, biz_date, date_filled, category_l1, category_l2,
-            amount, remark, source_row
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            amount, remark, source_row, source_sheet
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         expense_params,
     )
@@ -182,6 +266,7 @@ def confirm_import(
             r.get("amount_registered"),
             r.get("remark"),
             r.get("source_row"),
+            r.get("source_sheet") or "收入",
         )
         for r in parsed["income_rows"]
     ]
@@ -190,8 +275,8 @@ def confirm_import(
         INSERT INTO income_daily(
             batch_id, store_id, biz_date, weekday, template_type, amount_main, amount_sqb,
             channel_meituan, channel_taobao, channel_jd, channel_other,
-            amount_registered, remark, source_row
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            amount_registered, remark, source_row, source_sheet
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         income_params,
     )
@@ -205,14 +290,15 @@ def confirm_import(
             r.get("amount"),
             r.get("remark"),
             r.get("source_row"),
+            r.get("source_sheet") or "收入",
         )
         for r in parsed["remit_rows"]
     ]
     executemany(
         """
         INSERT INTO income_remittance(
-            batch_id, store_id, biz_date, remittance_type, amount, remark, source_row
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            batch_id, store_id, biz_date, remittance_type, amount, remark, source_row, source_sheet
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         remit_params,
     )
@@ -227,23 +313,39 @@ def confirm_import(
             i.get("issue_code"),
             i.get("message"),
             i.get("raw_value"),
+            i.get("normalized_value"),
+            i.get("suggestion"),
+            i.get("resolution_status") or "open",
         )
         for i in preview["issues"]
     ]
     executemany(
         """
         INSERT INTO quality_issues(
-            batch_id, sheet_name, source_row, field_name, severity, issue_code, message, raw_value
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            batch_id, sheet_name, source_row, field_name, severity, issue_code, message,
+            raw_value, normalized_value, suggestion, resolution_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         issue_params,
     )
 
     execute(
         "INSERT INTO operation_logs(action, batch_id, detail) VALUES (?, ?, ?)",
-        ("import", batch_id, info["filename"]),
+        (
+            "import",
+            batch_id,
+            f"{info['filename']}; strategy={import_strategy}; parser={PARSER_VERSION}",
+        ),
     )
-    return {"batch_id": batch_id, "metrics": preview["metrics"], "issue_count": issue_count}
+    return {
+        "batch_id": batch_id,
+        "metrics": preview["metrics"],
+        "issue_count": issue_count,
+        "issue_levels": levels,
+        "import_strategy": import_strategy,
+        "parser_version": PARSER_VERSION,
+        "source_file_id": source_file_id,
+    }
 
 
 def batch_impact(batch_id: int) -> dict[str, Any]:
@@ -314,28 +416,41 @@ def list_batches() -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def seed_demo_imports() -> list[dict[str, Any]]:
-    """Import demo workbooks only in demo mode, and only if DB has no imported batches."""
+def seed_demo_imports(*, force: bool = False) -> list[dict[str, Any]]:
+    """Import showcase ledgers only in demo mode.
+
+    By default skips when imported batches already exist.
+    Set force=True to re-import after clearing is handled by caller.
+    """
     if not is_demo_mode():
         return []
     init_db()
     existing = fetch_all("SELECT COUNT(*) AS c FROM import_batches WHERE status = 'imported'")
-    if existing and existing[0]["c"] > 0:
+    if existing and existing[0]["c"] > 0 and not force:
         return []
 
+    # Prefer dedicated test_ledgers; fall back to data/demo English names
+    test_dir = ROOT / "data" / "test_ledgers"
     demo_dir = ROOT / "data" / "demo"
-    mapping = {
-        "demo_fruit_east_2026_11.xlsx": "fruit_east",
-        "demo_noodle_plaza_2026_10.xlsx": "noodle_plaza",
-        "demo_noodle_plaza_2026_11.xlsx": "noodle_plaza",
-        "demo_noodle_east_2026_11.xlsx": "noodle_east",
-        "demo_noodle_golden_2026_10.xlsx": "noodle_golden",
-        "demo_noodle_golden_2026_11.xlsx": "noodle_golden",
-    }
+    mapping = [
+        ("测试_果切东沙_2026年11月.xlsx", "demo_fruit_east_2026_11.xlsx", "fruit_east"),
+        ("测试_米线下沙_2026年10月.xlsx", "demo_noodle_plaza_2026_10.xlsx", "noodle_plaza"),
+        ("测试_米线下沙_2026年11月.xlsx", "demo_noodle_plaza_2026_11.xlsx", "noodle_plaza"),
+        ("测试_米线东沙_2026年11月.xlsx", "demo_noodle_east_2026_11.xlsx", "noodle_east"),
+        ("测试_米线金座_2026年10月.xlsx", "demo_noodle_golden_2026_10.xlsx", "noodle_golden"),
+        ("测试_米线金座_2026年11月.xlsx", "demo_noodle_golden_2026_11.xlsx", "noodle_golden"),
+    ]
     results = []
-    for name, code in mapping.items():
-        path = demo_dir / name
+    for zh_name, en_name, code in mapping:
+        path = test_dir / zh_name
+        if not path.exists():
+            path = demo_dir / en_name
         if path.exists():
             results.append(confirm_import(path, store_code=code))
     return results
+
+
+def ensure_demo_showcase_data() -> list[dict[str, Any]]:
+    """Auto-load showcase data when demo DB is empty (startup helper)."""
+    return seed_demo_imports(force=False)
 

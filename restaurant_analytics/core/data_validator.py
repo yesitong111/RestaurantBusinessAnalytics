@@ -54,10 +54,12 @@ def validate_parsed(payload: dict[str, Any]) -> list[dict[str, Any]]:
                     "支出",
                     row.get("source_row"),
                     "日期",
-                    "info",
+                    "assumption",
                     "date_forward_filled",
-                    "日期由上一行填充（工作假设）",
+                    "日期由上一行填充（已声明工作假设，非阻断错误）",
                     row.get("biz_date"),
+                    suggestion="若业务上不允许空日期继承，请回源表补全后再导入。",
+                    normalized_value=row.get("biz_date"),
                 )
             )
         l1 = row.get("category_l1")
@@ -135,7 +137,24 @@ def validate_parsed(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return issues
 
 
-def _issue(sheet, source_row, field, severity, code, message, raw) -> dict[str, Any]:
+def _issue(
+    sheet,
+    source_row,
+    field,
+    severity,
+    code,
+    message,
+    raw,
+    suggestion: str | None = None,
+    normalized_value=None,
+) -> dict[str, Any]:
+    default_suggestions = {
+        "amount_invalid": "检查单元格是否为数字或可解析文本；公式需有缓存值。",
+        "missing_l1": "补全一级目录，或在适配中心将该列映射后重导。",
+        "missing_date": "补全日期，或确认是否允许前向填充假设。",
+        "unknown_income_template": "在数据适配中心确认收入表字段映射，或选择正确 Sheet。",
+        "negative_amount": "与业务确认是否为冲正；确认前勿当作正常支出。",
+    }
     return {
         "sheet_name": sheet,
         "source_row": source_row,
@@ -144,4 +163,19 @@ def _issue(sheet, source_row, field, severity, code, message, raw) -> dict[str, 
         "issue_code": code,
         "message": message,
         "raw_value": None if raw is None else str(raw),
+        "normalized_value": None if normalized_value is None else str(normalized_value),
+        "suggestion": suggestion or default_suggestions.get(code, "请人工核对源表后决定是否导入。"),
+        "resolution_status": "open",
     }
+
+
+def summarize_issue_levels(issues: list[dict[str, Any]]) -> dict[str, int]:
+    out = {"error": 0, "warning": 0, "info": 0, "assumption": 0}
+    for i in issues:
+        sev = i.get("severity") or "info"
+        out[sev] = out.get(sev, 0) + 1
+    return out
+
+
+def has_blocking_errors(issues: list[dict[str, Any]]) -> bool:
+    return any(i.get("severity") == "error" for i in issues)

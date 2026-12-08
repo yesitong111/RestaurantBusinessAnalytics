@@ -55,3 +55,7 @@ htmlcov/
 
 # Screenshots may contain real numbers — keep only anonymized ones
 reports/screenshots_raw/
+
+# research scratch dumps (scripts kept if forced)
+docs/data_research/_scratch/*.json
+

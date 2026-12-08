@@ -1,26 +1,20 @@
-# Stage Status: Waiting for Excel Copy
+# Stage Status: Excel Research Completed (Awaiting Business Confirmation)
 
 **Updated:** 2026-03-08  
-**Repo:** RestaurantBusinessAnalytics (independent from RestaurantVirtualTraining)
+**Repo path:** `G:\RestaurantBusinessAnalytics`
 
 ## Completed
 
-1. Local project directory: `G:\RestaurantBusinessAnalytics` (standalone on G:, not under Unity projects)
-2. Git branch initialized: `main`
-3. Python / Streamlit project skeleton and safe `.gitignore`
-4. GitHub remote created (not linked to the Unity training project)
-5. Naming rule: all file and folder names use English
+1. Independent project location: `G:\RestaurantBusinessAnalytics`
+2. Read-only analysis of 6 Excel copies in `data/source_copy/`
+3. Research docs written under `docs/data_research/`
 
-## Blockers
+## Current blocker
 
-- No real Excel / CSV copy in `data/source_copy/` yet
-- Cannot write the real-structure Excel analysis report
-- Cannot start field mapping, data dictionary, or formal DB design
+Business meanings and calculation口径 must be confirmed via  
+`docs/data_research/06_business_questions_for_user.md`  
+before field mapping finalization / database design / app development.
 
-## What you need to do
+## Next step after your answers
 
-1. **Save As / copy** an independent Excel from the shared family workbook (do not use the live shared file)
-2. Put it here: `G:\RestaurantBusinessAnalytics\data\source_copy\`
-3. Tell me the file name in chat
-
-Next: read-only analysis → Excel structure report → Step 2 design.
+Step 2: confirmed field mapping + data dictionary + SQLite schema draft.

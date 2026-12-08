@@ -37,7 +37,7 @@
 ## 目录结构
 
 ```text
-餐饮经营数据分析系统/
+RestaurantBusinessAnalytics/
 ├── restaurant_analytics/
 │   ├── app.py
 │   ├── pages/
@@ -99,5 +99,10 @@ pip install -r requirements.txt
 请用 **GitHub Desktop** 打开本文件夹进行提交与回退：
 
 1. File → Add local repository  
-2. 选择：`G:\unity_project\餐饮经营数据分析系统`  
+2. 选择：`G:\unity_project\RestaurantBusinessAnalytics`  
 3. 已关联远程后，Publish / Push 即可存档
+
+## Naming convention
+
+- All **folder and file names** use English (e.g. `reports/00_stage_status_waiting_for_excel.md`).
+- Chinese may appear in **UI text, README content, and report body**, not in path names.

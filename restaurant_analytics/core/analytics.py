@@ -5,7 +5,7 @@ from typing import Optional
 
 import pandas as pd
 
-from restaurant_analytics.database.db_manager import fetch_all, init_db
+from restaurant_analytics.database.db_manager import fetch_all, init_db, store_label_sql
 
 
 def _active_batch_filter() -> str:
@@ -31,7 +31,7 @@ def last_import_time() -> Optional[str]:
 def load_expense_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
     sql = f"""
         SELECT e.*, s.brand_name, s.store_name, s.business_type, s.store_code,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               {store_label_sql('s')} AS store_label
         FROM expense_lines e
         JOIN import_batches b ON b.batch_id = e.batch_id
         JOIN stores s ON s.store_id = e.store_id
@@ -48,7 +48,7 @@ def load_expense_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
 def load_income_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
     sql = f"""
         SELECT i.*, s.brand_name, s.store_name, s.business_type, s.store_code,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               {store_label_sql('s')} AS store_label
         FROM income_daily i
         JOIN import_batches b ON b.batch_id = i.batch_id
         JOIN stores s ON s.store_id = i.store_id
@@ -65,7 +65,7 @@ def load_income_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
 def load_remit_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
     sql = f"""
         SELECT r.*, s.brand_name, s.store_name, s.business_type, s.store_code,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               {store_label_sql('s')} AS store_label
         FROM income_remittance r
         JOIN import_batches b ON b.batch_id = r.batch_id
         JOIN stores s ON s.store_id = r.store_id
@@ -82,7 +82,7 @@ def load_remit_frame(store_ids: Optional[list[int]] = None) -> pd.DataFrame:
 def load_batches_frame() -> pd.DataFrame:
     sql = f"""
         SELECT b.*, s.brand_name, s.store_name, s.business_type, s.store_code,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               {store_label_sql('s')} AS store_label
         FROM import_batches b
         LEFT JOIN stores s ON s.store_id = b.store_id
         WHERE {_active_batch_filter()}

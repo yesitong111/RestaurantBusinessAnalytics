@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from restaurant_analytics.database.db_manager import execute, fetch_all, init_db
+from restaurant_analytics.database.db_manager import execute, fetch_all, format_store_label, init_db
 from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns, status_tag
 
 
@@ -31,7 +31,9 @@ def render() -> None:
         return
 
     labels = {
-        f"#{r['batch_id']} {r['brand_name']}·{r['store_name']} | {r['source_filename']}": r["batch_id"]
+        f"#{r['batch_id']} {format_store_label(r['brand_name'], r['store_name'])} | {r['source_filename']}": r[
+            "batch_id"
+        ]
         for r in batches
     }
     choice = st.selectbox("选择批次", list(labels.keys()))

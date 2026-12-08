@@ -10,7 +10,7 @@ import pandas as pd
 
 from restaurant_analytics.core.excel_reader import read_sheet_matrix
 from restaurant_analytics.core.mapping_service import get_template
-from restaurant_analytics.database.db_manager import fetch_all, init_db
+from restaurant_analytics.database.db_manager import fetch_all, format_store_label, init_db
 
 
 def lookup_batch(batch_id: int) -> Optional[dict[str, Any]]:
@@ -53,7 +53,7 @@ def explain_fact_row(
         "parser_version": batch.get("parser_version"),
         "import_strategy": batch.get("import_strategy"),
         "imported_at": batch.get("imported_at"),
-        "store_label": f"{batch.get('brand_name')}·{batch.get('store_name')}",
+        "store_label": format_store_label(batch.get("brand_name"), batch.get("store_name")),
         "raw_row_values": None,
         "mapped_fields": None,
         "notes": [],

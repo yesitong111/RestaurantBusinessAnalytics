@@ -12,7 +12,7 @@ from restaurant_analytics.core.excel_reader import inspect_workbook, read_sheet_
 from restaurant_analytics.core.data_validator import summarize_issue_levels
 from restaurant_analytics.core.import_service import confirm_import, preview_import
 from restaurant_analytics.core.mapping_service import list_templates
-from restaurant_analytics.database.db_manager import fetch_all, init_db
+from restaurant_analytics.database.db_manager import fetch_all, format_store_label, init_db
 from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,9 +29,9 @@ FIELD_MAP_NOTES = """
 
 SAMPLE_HINT = """
 **推荐练习导入顺序（脱敏样本）**
-1. `练习_果切东沙_2026年11月.xlsx` → 门店选「鲜切果坊·东沙店」
-2. `练习_米线下沙宝龙_2026年11月.xlsx` → 门店选「云起米线·下沙店」
-3. `练习_米线东沙_2026年11月.xlsx` → 门店选「云起米线·东沙店」（与果切东沙不是同一家）
+1. `练习_果切门店A_2026年11月.xlsx` → 门店选「果切门店A」
+2. `练习_米线门店A_2026年11月.xlsx` → 门店选「米线门店A」
+3. `练习_米线门店B_2026年11月.xlsx` → 门店选「米线门店B」（与果切门店A不是同一家）
 """
 
 
@@ -80,7 +80,8 @@ def render() -> None:
         "SELECT store_code, brand_name, store_name, business_type FROM stores ORDER BY store_id"
     )
     store_map = {
-        f"{r['brand_name']}·{r['store_name']}（{r['store_code']}）": r["store_code"] for r in stores
+        f"{format_store_label(r['brand_name'], r['store_name'])}（{r['store_code']}）": r["store_code"]
+        for r in stores
     }
 
     sample_files = _list_sample_files()

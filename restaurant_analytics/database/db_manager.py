@@ -13,12 +13,30 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 # Backward-compatible alias used by tests via monkeypatch
 DEFAULT_DB = config_db_path()
 
+# Portfolio-safe display names (no real place names). store_name left blank on purpose.
 DEMO_STORES = [
-    ("fruit_east", "鲜切果坊", "东沙店", "果切"),
-    ("noodle_plaza", "云起米线", "下沙店", "米线"),
-    ("noodle_east", "云起米线", "东沙店", "米线"),
-    ("noodle_golden", "云起米线", "金座店", "米线"),
+    ("fruit_east", "果切门店A", "", "果切"),
+    ("noodle_plaza", "米线门店A", "", "米线"),
+    ("noodle_east", "米线门店B", "", "米线"),
+    ("noodle_golden", "米线门店C", "", "米线"),
 ]
+
+
+def store_label_sql(alias: str = "s") -> str:
+    """SQL expression for public store label without leaking empty '·'."""
+    return (
+        f"CASE WHEN IFNULL({alias}.store_name,'') = '' THEN {alias}.brand_name "
+        f"ELSE ({alias}.brand_name || '·' || {alias}.store_name) END"
+    )
+
+
+def format_store_label(brand_name: Any, store_name: Any = "") -> str:
+    """Python helper matching store_label_sql display rules."""
+    brand = (str(brand_name) if brand_name is not None else "").strip()
+    store = (str(store_name) if store_name is not None else "").strip()
+    if not store:
+        return brand
+    return f"{brand}·{store}"
 
 
 def resolve_db(db_path: Optional[Path] = None) -> Path:
@@ -95,6 +113,15 @@ def init_db(db_path: Optional[Path] = None) -> Path:
                 VALUES (?, ?, ?, ?)
                 """,
                 (code, brand, store, btype),
+            )
+            # Keep portfolio-safe display names in sync for existing DBs
+            conn.execute(
+                """
+                UPDATE stores
+                SET brand_name = ?, store_name = ?, business_type = ?
+                WHERE store_code = ?
+                """,
+                (brand, store, btype, code),
             )
         conn.commit()
     return path

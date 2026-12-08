@@ -135,8 +135,12 @@ def render() -> None:
             sheet["edited_fields"] = edited
 
     section_title("保存映射模板")
+    from restaurant_analytics.database.db_manager import format_store_label
+
     stores = fetch_all("SELECT store_code, brand_name, store_name FROM stores ORDER BY store_id")
-    store_labels = ["（通用）"] + [f"{s['brand_name']}·{s['store_name']}（{s['store_code']}）" for s in stores]
+    store_labels = ["（通用）"] + [
+        f"{format_store_label(s['brand_name'], s['store_name'])}（{s['store_code']}）" for s in stores
+    ]
     store_codes = [None] + [s["store_code"] for s in stores]
     name = st.text_input("模板名称", value=f"{structure['filename']}_映射")
     si = st.selectbox("关联门店（可选）", list(range(len(store_labels))), format_func=lambda i: store_labels[i])

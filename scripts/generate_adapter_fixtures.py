@@ -40,7 +40,7 @@ def build_divergent_simple() -> Path:
         wi.append(row)
     ws2 = wb.create_sheet("汇总")
     ws2["A1"] = "汇总（合成分歧模板）"
-    path = OUT / "测试_分歧列名_米线下沙_2026年11月.xlsx"
+    path = OUT / "测试_分歧列名_米线门店A_2026年11月.xlsx"
     wb.save(path)
     return path
 

@@ -346,12 +346,12 @@ PROFILES = {
 
 FILES = [
     # filename, start, days, variant, profile_key, seed, chinese_alias
-    ("demo_fruit_east_2026_11.xlsx", date(2026, 11, 1), 30, "fruit", "fruit_east", 101, "测试_果切东沙_2026年11月.xlsx"),
-    ("demo_noodle_plaza_2026_10.xlsx", date(2026, 10, 1), 31, "simple", "noodle_plaza", 202, "测试_米线下沙_2026年10月.xlsx"),
-    ("demo_noodle_plaza_2026_11.xlsx", date(2026, 11, 1), 30, "simple", "noodle_plaza", 203, "测试_米线下沙_2026年11月.xlsx"),
-    ("demo_noodle_east_2026_11.xlsx", date(2026, 11, 1), 30, "sqb", "noodle_east", 301, "测试_米线东沙_2026年11月.xlsx"),
-    ("demo_noodle_golden_2026_10.xlsx", date(2026, 10, 1), 31, "sqb", "noodle_golden", 401, "测试_米线金座_2026年10月.xlsx"),
-    ("demo_noodle_golden_2026_11.xlsx", date(2026, 11, 1), 30, "sqb", "noodle_golden", 402, "测试_米线金座_2026年11月.xlsx"),
+    ("demo_fruit_east_2026_11.xlsx", date(2026, 11, 1), 30, "fruit", "fruit_east", 101, "测试_果切门店A_2026年11月.xlsx"),
+    ("demo_noodle_plaza_2026_10.xlsx", date(2026, 10, 1), 31, "simple", "noodle_plaza", 202, "测试_米线门店A_2026年10月.xlsx"),
+    ("demo_noodle_plaza_2026_11.xlsx", date(2026, 11, 1), 30, "simple", "noodle_plaza", 203, "测试_米线门店A_2026年11月.xlsx"),
+    ("demo_noodle_east_2026_11.xlsx", date(2026, 11, 1), 30, "sqb", "noodle_east", 301, "测试_米线门店B_2026年11月.xlsx"),
+    ("demo_noodle_golden_2026_10.xlsx", date(2026, 10, 1), 31, "sqb", "noodle_golden", 401, "测试_米线门店C_2026年10月.xlsx"),
+    ("demo_noodle_golden_2026_11.xlsx", date(2026, 11, 1), 30, "sqb", "noodle_golden", 402, "测试_米线门店C_2026年11月.xlsx"),
 ]
 
 
@@ -381,12 +381,12 @@ def main() -> None:
 
 | 文件 | 归属门店 | 收入模板 | 量级参考（脱敏） |
 |------|----------|----------|------------------|
-| 测试_果切东沙_2026年11月.xlsx | 鲜切果坊·东沙店 | 渠道拆分 | 日登记约 300–700，月约 1万+ |
-| 测试_米线下沙_2026年10/11月.xlsx | 云起米线·下沙店 | 简单金额 | 日登记约 2–3 千，月约 6–7 万 |
-| 测试_米线东沙_2026年11月.xlsx | 云起米线·东沙店 | 金额+收钱吧 | 日登记约 1.6–2.4 千，月约 6 万级 |
-| 测试_米线金座_2026年10/11月.xlsx | 云起米线·金座店 | 金额+收钱吧 | 日登记约 3–5 千，月约 10 万级 |
+| 测试_果切门店A_2026年11月.xlsx | 果切门店A | 渠道拆分 | 日登记约 300–700，月约 1万+ |
+| 测试_米线门店A_2026年10/11月.xlsx | 米线门店A | 简单金额 | 日登记约 2–3 千，月约 6–7 万 |
+| 测试_米线门店B_2026年11月.xlsx | 米线门店B | 金额+收钱吧 | 日登记约 1.6–2.4 千，月约 6 万级 |
+| 测试_米线门店C_2026年10/11月.xlsx | 米线门店C | 金额+收钱吧 | 日登记约 3–5 千，月约 10 万级 |
 
-东沙果切与东沙米线是**两家不同门店**，勿合并。
+果切门店A 与 米线门店B 是**两家不同门店、不同业态**，勿合并。
 
 ## 如何使用
 

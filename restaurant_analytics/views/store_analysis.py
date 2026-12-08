@@ -14,7 +14,7 @@ from restaurant_analytics.core.analytics import (
     load_income_frame,
     load_remit_frame,
 )
-from restaurant_analytics.database.db_manager import init_db
+from restaurant_analytics.database.db_manager import format_store_label, init_db
 from restaurant_analytics.ui_utils import (
     chart_donut,
     chart_hbar,
@@ -32,7 +32,7 @@ from restaurant_analytics.ui_utils import (
 
 
 def render() -> None:
-    page_header("门店分析", "单店下钻 · 东沙米线与东沙果切保持独立，不按同名地址合并")
+    page_header("门店分析", "单店下钻 · 不同业态门店保持独立，不按名称相似合并")
     init_db()
     stores = list_stores()
     if not stores:
@@ -40,7 +40,7 @@ def render() -> None:
         return
 
     options = {
-        f"{s['brand_name']}·{s['store_name']}（{s.get('business_type') or '-'}）": s
+        f"{format_store_label(s['brand_name'], s['store_name'])}（{s.get('business_type') or '-'}）": s
         for s in stores
     }
     c1, c2, c3 = st.columns([2, 1, 1])

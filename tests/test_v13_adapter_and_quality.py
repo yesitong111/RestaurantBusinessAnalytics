@@ -9,7 +9,7 @@ from restaurant_analytics.database.db_manager import fetch_all, init_db
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = ROOT / "data" / "test_ledgers" / "测试_果切东沙_2026年11月.xlsx"
+SAMPLE = ROOT / "data" / "test_ledgers" / "测试_果切门店A_2026年11月.xlsx"
 DEMO = ROOT / "data" / "demo" / "demo_fruit_east_2026_11.xlsx"
 
 

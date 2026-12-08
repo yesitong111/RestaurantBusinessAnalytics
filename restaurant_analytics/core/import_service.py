@@ -29,6 +29,7 @@ from restaurant_analytics.database.db_manager import (
     executemany,
     fetch_all,
     get_connection,
+    store_label_sql,
     init_db,
 )
 
@@ -457,7 +458,9 @@ def batch_impact(batch_id: int) -> dict[str, Any]:
     rows = fetch_all(
         """
         SELECT b.*, s.brand_name, s.store_name,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               """
+        + store_label_sql("s")
+        + """ AS store_label
         FROM import_batches b
         LEFT JOIN stores s ON s.store_id = b.store_id
         WHERE b.batch_id = ?
@@ -511,7 +514,9 @@ def list_batches() -> list[dict[str, Any]]:
     rows = fetch_all(
         """
         SELECT b.*, s.brand_name, s.store_name, s.store_code,
-               (s.brand_name || '·' || s.store_name) AS store_label
+               """
+        + store_label_sql("s")
+        + """ AS store_label
         FROM import_batches b
         LEFT JOIN stores s ON s.store_id = b.store_id
         ORDER BY b.batch_id DESC
@@ -537,12 +542,12 @@ def seed_demo_imports(*, force: bool = False) -> list[dict[str, Any]]:
     test_dir = ROOT / "data" / "test_ledgers"
     demo_dir = ROOT / "data" / "demo"
     mapping = [
-        ("测试_果切东沙_2026年11月.xlsx", "demo_fruit_east_2026_11.xlsx", "fruit_east"),
-        ("测试_米线下沙_2026年10月.xlsx", "demo_noodle_plaza_2026_10.xlsx", "noodle_plaza"),
-        ("测试_米线下沙_2026年11月.xlsx", "demo_noodle_plaza_2026_11.xlsx", "noodle_plaza"),
-        ("测试_米线东沙_2026年11月.xlsx", "demo_noodle_east_2026_11.xlsx", "noodle_east"),
-        ("测试_米线金座_2026年10月.xlsx", "demo_noodle_golden_2026_10.xlsx", "noodle_golden"),
-        ("测试_米线金座_2026年11月.xlsx", "demo_noodle_golden_2026_11.xlsx", "noodle_golden"),
+        ("测试_果切门店A_2026年11月.xlsx", "demo_fruit_east_2026_11.xlsx", "fruit_east"),
+        ("测试_米线门店A_2026年10月.xlsx", "demo_noodle_plaza_2026_10.xlsx", "noodle_plaza"),
+        ("测试_米线门店A_2026年11月.xlsx", "demo_noodle_plaza_2026_11.xlsx", "noodle_plaza"),
+        ("测试_米线门店B_2026年11月.xlsx", "demo_noodle_east_2026_11.xlsx", "noodle_east"),
+        ("测试_米线门店C_2026年10月.xlsx", "demo_noodle_golden_2026_10.xlsx", "noodle_golden"),
+        ("测试_米线门店C_2026年11月.xlsx", "demo_noodle_golden_2026_11.xlsx", "noodle_golden"),
     ]
     results = []
     for zh_name, en_name, code in mapping:

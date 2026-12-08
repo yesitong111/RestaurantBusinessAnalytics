@@ -11,26 +11,28 @@ import pandas as pd
 from .excel_reader import detect_income_template, excel_serial_to_date, read_sheet_matrix
 
 STORE_HINTS = [
-    ("fruit_east", ["果坊", "fruit_east", "百果蜂"]),
-    ("noodle_plaza", ["下沙", "plaza", "宝龙"]),
-    ("noodle_golden", ["金座", "golden", "杭海"]),
-    ("noodle_east", ["东沙", "noodle_east", "蒙自源"]),
+    ("fruit_east", ["果切门店A", "果坊", "fruit_east", "百果蜂"]),
+    ("noodle_plaza", ["米线门店A", "下沙", "plaza", "宝龙"]),
+    ("noodle_golden", ["米线门店C", "金座", "golden", "杭海"]),
+    ("noodle_east", ["米线门店B", "东沙", "noodle_east", "蒙自源"]),
 ]
 
 
 def guess_store_code(filename: str) -> str | None:
     name = filename.lower()
-    # fruit first (东沙果切 vs 东沙米线)
-    if "fruit" in name or "果坊" in filename or "百果" in filename:
+    # Portfolio-safe names first, then legacy research aliases for local files
+    if "果切门店a" in name or "fruit" in name or "果坊" in filename or "百果" in filename:
         return "fruit_east"
-    if "plaza" in name or "下沙" in filename or "宝龙" in filename:
+    if "米线门店a" in name or "plaza" in name or "下沙" in filename or "宝龙" in filename:
         return "noodle_plaza"
-    if "golden" in name or "金座" in filename or "杭海" in filename:
+    if "米线门店c" in name or "golden" in name or "金座" in filename or "杭海" in filename:
         return "noodle_golden"
-    if "noodle_east" in name or ("东沙" in filename and "百果" not in filename and "果" not in filename):
+    if "米线门店b" in name or "noodle_east" in name:
         return "noodle_east"
     if "东沙" in filename and ("果" in filename or "百果" in filename):
         return "fruit_east"
+    if "东沙" in filename and "百果" not in filename and "果" not in filename:
+        return "noodle_east"
     return None
 
 

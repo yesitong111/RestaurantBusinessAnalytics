@@ -420,8 +420,10 @@ def _default_coverage_dates():
 
 
 def render_filter_bar(stores: list[dict], key_prefix: str = "f"):
+    from restaurant_analytics.database.db_manager import format_store_label
+
     labels = {
-        f"{s['brand_name']}·{s['store_name']}（{s.get('business_type') or '-'}）": s["store_id"]
+        f"{format_store_label(s['brand_name'], s['store_name'])}（{s.get('business_type') or '-'}）": s["store_id"]
         for s in stores
     }
     d0, d1 = _default_coverage_dates()

@@ -58,7 +58,7 @@ def render() -> None:
     batches = fetch_all(
         """
         SELECT
-          (s.brand_name || '·' || s.store_name) AS store_label,
+          CASE WHEN IFNULL(s.store_name,'') = '' THEN s.brand_name ELSE (s.brand_name || '·' || s.store_name) END AS store_label,
           b.source_filename,
           b.period_label,
           b.coverage_start,

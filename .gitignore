@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Streamlit / local
+.streamlit/secrets.toml
+
+# Real business data — never commit
+data/source_copy/**
+!data/source_copy/.gitkeep
+!data/source_copy/README.md
+data/processed/**
+!data/processed/.gitkeep
+data/exports/**
+!data/exports/.gitkeep
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!data/demo/**
+!tests/fixtures/**
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+database/*.db
+
+# Logs / caches
+*.log
+.cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Screenshots may contain real numbers — keep only anonymized ones
+reports/screenshots_raw/

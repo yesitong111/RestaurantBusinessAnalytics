@@ -1,11 +1,11 @@
 # Multi-Store Restaurant Business Analytics System
 
 **中文名：** 多门店餐饮经营数据分析与可视化系统  
-**GitHub：** [yesitong111/RestaurantBusinessAnalytics](https://github.com/yesitong111/RestaurantBusinessAnalytics)  
-**Version：** V1.0 runnable prototype
+**Version：** V1.1  
+**GitHub：** https://github.com/yesitong111/RestaurantBusinessAnalytics
 
-独立经营台账分析工具：导入 Excel → 校验 → 入库 → 多门店看板。  
-**不修改原共享 Excel，不接入未授权平台 API，不伪造无字段支撑的订单/毛利指标。**
+将多门店分散 Excel 台账整理到统一数据中心，提供经营总览、门店/收入/支出分析与数据质量管理。  
+**不修改原共享 Excel；演示环境使用脱敏数据；不计算无字段支撑的净利润/毛利/客单价。**
 
 ---
 
@@ -17,15 +17,31 @@ python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 
-# 生成脱敏演示 Excel（可重复执行）
 python scripts\generate_demo_data.py
 
-# 启动系统
 $env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
 streamlit run restaurant_analytics\app.py
 ```
 
-打开后可在「经营总览」点击 **一键装载演示数据**，或到「数据导入」选择 `data/demo/` 文件。
+打开后可在「经营总览」装载演示数据。
+
+---
+
+## Navigation (V1.1)
+
+**经营分析**
+1. 经营总览
+2. 门店分析
+3. 收入分析
+4. 支出分析
+
+**数据管理**
+5. 数据导入
+6. 数据质量
+7. 导入历史
+
+**系统说明**
+8. 指标口径说明
 
 ---
 
@@ -33,39 +49,24 @@ streamlit run restaurant_analytics\app.py
 
 | Path | Purpose |
 |------|---------|
-| `data/demo/` | 脱敏合成数据，可提交 Git，用于跑通功能与作品集截图 |
-| `data/source_copy/` | 真实家庭经营副本，**只读**，默认 gitignore |
-| `data/processed/` | SQLite 与上传副本，默认 gitignore |
+| `data/demo/` | 脱敏合成数据（可入库 Git） |
+| `data/source_copy/` | 真实副本只读，默认 gitignore |
+| `data/processed/` | SQLite / 上传副本，默认 gitignore |
 
-已确认：东沙「蒙自源」与「百果蜂」不是同一家店（米线 vs 果切）。演示门店使用虚构名称。
+界面顶部会显示：**当前为脱敏演示数据**。
 
----
-
-## Features (V1)
-
-1. Dashboard：登记收入、支出、回款、工作假设结余、门店对比与趋势  
-2. Import：预览 → 检查 → 确认导入；文件指纹防重复  
-3. Data quality：异常/缺失/重复/日期填充提示  
-4. History：批次列表、撤销、CSV 导出  
+已确认：东沙米线门店与东沙果切门店不是同一家店。
 
 ---
 
-## Project layout
+## Metrics policy
 
-```text
-RestaurantBusinessAnalytics/
-├── restaurant_analytics/
-│   ├── app.py
-│   ├── pages/
-│   ├── core/
-│   └── database/
-├── data/demo/
-├── data/source_copy/
-├── docs/data_research/
-├── scripts/
-├── tests/
-└── requirements.txt
-```
+详见 `docs/metrics_dictionary.md` 与 `docs/calculation_rules_v1.md`。
+
+- 登记收入 ≠ 公司回款（分列）
+- 不把收入−支出称为净利润
+- 不同收入模板不可默认同口径
+- 采购金额 ≠ 食材消耗成本
 
 ---
 
@@ -78,17 +79,15 @@ python -m pytest -q
 
 ---
 
-## Roadmap (not in V1)
+## Portfolio
 
-- 美团 / 闪购 / 点桌码导入或 API
-- PostgreSQL、多用户权限
-- 采购库存与真实成本毛利
-- AI 经营助手
+作品集说明见 `docs/portfolio/`。
 
 ---
 
-## Safety
+## Roadmap (not in V1.1)
 
-1. Never modify `data/source_copy/` originals  
-2. Real ledgers and SQLite are gitignored  
-3. Portfolio screenshots should use `data/demo/` only  
+- 美团 / 闪购 / 点桌码导入或 API
+- PostgreSQL、权限体系
+- 库存配方与真实毛利
+- AI 经营助手

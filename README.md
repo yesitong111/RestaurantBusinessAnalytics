@@ -1,40 +1,56 @@
-# 多门店餐饮经营数据分析与可视化系统
+# Multi-Store Restaurant Business Analytics System
 
-**English name:** Multi-Store Restaurant Business Analytics System  
-**GitHub repo:** `RestaurantBusinessAnalytics`  
-**Version:** V1.0（建设中）
+**中文名：** 多门店餐饮经营数据分析与可视化系统  
+**GitHub：** [yesitong111/RestaurantBusinessAnalytics](https://github.com/yesitong111/RestaurantBusinessAnalytics)  
+**Version：** V1.0 runnable prototype
 
-家庭多门店餐饮经营的轻量级 B 端数据分析原型：把已有 Excel 经营报表导入独立系统，完成校验、标准化、汇总与可视化。  
-**不替代点餐系统，不修改原共享 Excel，不伪造未取得的平台数据。**
-
----
-
-## 项目状态（当前阶段）
-
-| 阶段 | 状态 |
-|------|------|
-| 0. 独立仓库与目录骨架 | ✅ 已完成 |
-| 1. 原始 Excel 只读结构分析 | ⏳ 等待你放入 `data/source_copy/` 副本 |
-| 2. 字段映射 / 数据字典 / 数据库设计 | 未开始 |
-| 3. V1.0 功能与页面设计 | 未开始 |
-| 4. 开发与真实数据测试 | 未开始 |
-
-> 在拿到真实 Excel 结构前，不会自行编造业务字段与计算规则。
+独立经营台账分析工具：导入 Excel → 校验 → 入库 → 多门店看板。  
+**不修改原共享 Excel，不接入未授权平台 API，不伪造无字段支撑的订单/毛利指标。**
 
 ---
 
-## 技术栈（V1.0）
+## Quick start
 
-- Python
-- Streamlit（网页界面）
-- Pandas（清洗与统计）
-- Openpyxl（Excel 检查）
-- Plotly（图表）
-- SQLite（导入批次与处理后数据）
+```powershell
+cd G:\RestaurantBusinessAnalytics
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+
+# 生成脱敏演示 Excel（可重复执行）
+python scripts\generate_demo_data.py
+
+# 启动系统
+$env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
+streamlit run restaurant_analytics\app.py
+```
+
+打开后可在「经营总览」点击 **一键装载演示数据**，或到「数据导入」选择 `data/demo/` 文件。
 
 ---
 
-## 目录结构
+## Demo vs real data
+
+| Path | Purpose |
+|------|---------|
+| `data/demo/` | 脱敏合成数据，可提交 Git，用于跑通功能与作品集截图 |
+| `data/source_copy/` | 真实家庭经营副本，**只读**，默认 gitignore |
+| `data/processed/` | SQLite 与上传副本，默认 gitignore |
+
+已确认：东沙「蒙自源」与「百果蜂」不是同一家店（米线 vs 果切）。演示门店使用虚构名称。
+
+---
+
+## Features (V1)
+
+1. Dashboard：登记收入、支出、回款、工作假设结余、门店对比与趋势  
+2. Import：预览 → 检查 → 确认导入；文件指纹防重复  
+3. Data quality：异常/缺失/重复/日期填充提示  
+4. History：批次列表、撤销、CSV 导出  
+
+---
+
+## Project layout
 
 ```text
 RestaurantBusinessAnalytics/
@@ -43,66 +59,36 @@ RestaurantBusinessAnalytics/
 │   ├── pages/
 │   ├── core/
 │   └── database/
-├── data/
-│   ├── source_copy/     # 你放入的 Excel 副本（不入库）
-│   ├── processed/
-│   ├── exports/
-│   └── demo/            # 脱敏演示数据
-├── reports/             # 分析报告、测试记录、作品集材料
+├── data/demo/
+├── data/source_copy/
+├── docs/data_research/
+├── scripts/
 ├── tests/
-├── requirements.txt
-├── README.md
-└── .gitignore
+└── requirements.txt
 ```
 
 ---
 
-## 本地启动（骨架阶段）
+## Tests
 
-```bash
-# 建议使用虚拟环境
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-
-# 后续实现 app 后：
-# streamlit run restaurant_analytics/app.py
+```powershell
+$env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
+python -m pytest -q
 ```
 
-当前仓库仅为项目初始化骨架，应用入口将在确认 Excel 结构后实现。
-
 ---
 
-## 数据安全
+## Roadmap (not in V1)
 
-1. 原始 Excel 只读处理，不修改、覆盖、删除源文件。  
-2. 真实经营数据、数据库文件默认被 `.gitignore` 排除。  
-3. 不向外部 AI 服务自动上传原始经营数据。  
-4. 作品集展示前需对门店名与金额脱敏。
-
----
-
-## Roadmap（非 V1.0）
-
-- 美团 / 闪购 / 点桌码等平台导出文件导入或 API
+- 美团 / 闪购 / 点桌码导入或 API
 - PostgreSQL、多用户权限
-- 采购库存与成本毛利分析
-- AI 经营分析助手
-
-详见后续 `reports/` 中的产品案例说明文档。
+- 采购库存与真实成本毛利
+- AI 经营助手
 
 ---
 
-## 版本管理说明
+## Safety
 
-本仓库与 Unity 项目 `RestaurantVirtualTraining` **完全独立**。  
-请用 **GitHub Desktop** 打开本文件夹进行提交与回退：
-
-1. File → Add local repository  
-2. 选择：`G:\RestaurantBusinessAnalytics`  
-3. 已关联远程后，Publish / Push 即可存档
-
-## Naming convention
-
-- All **folder and file names** use English (e.g. `reports/00_stage_status_waiting_for_excel.md`).
-- Chinese may appear in **UI text, README content, and report body**, not in path names.
+1. Never modify `data/source_copy/` originals  
+2. Real ledgers and SQLite are gitignored  
+3. Portfolio screenshots should use `data/demo/` only  

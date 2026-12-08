@@ -1,0 +1,61 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB = ROOT / "data" / "processed" / "analytics.db"
+SCHEMA = Path(__file__).with_name("schema.sql")
+
+DEMO_STORES = [
+    ("fruit_east", "鲜切果坊", "东沙店", "果切"),
+    ("noodle_plaza", "云起米线", "下沙店", "米线"),
+    ("noodle_east", "云起米线", "东沙店", "米线"),
+    ("noodle_golden", "云起米线", "金座店", "米线"),
+]
+
+
+def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
+    path = Path(db_path) if db_path else DEFAULT_DB
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_db(db_path: Optional[Path] = None) -> Path:
+    path = Path(db_path) if db_path else DEFAULT_DB
+    schema_sql = SCHEMA.read_text(encoding="utf-8")
+    with get_connection(path) as conn:
+        conn.executescript(schema_sql)
+        for code, brand, store, btype in DEMO_STORES:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO stores(store_code, brand_name, store_name, business_type)
+                VALUES (?, ?, ?, ?)
+                """,
+                (code, brand, store, btype),
+            )
+        conn.commit()
+    return path
+
+
+def fetch_all(sql: str, params: Iterable[Any] = (), db_path: Optional[Path] = None) -> list[sqlite3.Row]:
+    with get_connection(db_path) as conn:
+        return list(conn.execute(sql, tuple(params)))
+
+
+def execute(sql: str, params: Iterable[Any] = (), db_path: Optional[Path] = None) -> int:
+    with get_connection(db_path) as conn:
+        cur = conn.execute(sql, tuple(params))
+        conn.commit()
+        return cur.lastrowid or cur.rowcount
+
+
+def executemany(sql: str, rows: list[tuple], db_path: Optional[Path] = None) -> None:
+    with get_connection(db_path) as conn:
+        conn.executemany(sql, rows)
+        conn.commit()

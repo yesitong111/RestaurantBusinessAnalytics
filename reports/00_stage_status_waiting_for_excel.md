@@ -1,20 +1,25 @@
-# Stage Status: Excel Research Completed (Awaiting Business Confirmation)
+# Stage Status: V1 Runnable Prototype
 
 **Updated:** 2026-03-08  
-**Repo path:** `G:\RestaurantBusinessAnalytics`
+**Path:** `G:\RestaurantBusinessAnalytics`
 
 ## Completed
 
-1. Independent project location: `G:\RestaurantBusinessAnalytics`
-2. Read-only analysis of 6 Excel copies in `data/source_copy/`
-3. Research docs written under `docs/data_research/`
+1. Excel research docs under `docs/data_research/`
+2. Confirmed: 蒙自源东沙 ≠ 百果蜂东沙（米线 vs 果切）
+3. Desensitized demo workbooks in `data/demo/`
+4. SQLite + import/quality/history/dashboard Streamlit app
+5. Tests passing for template detection + duplicate import guard
 
-## Current blocker
+## How to run
 
-Business meanings and calculation口径 must be confirmed via  
-`docs/data_research/06_business_questions_for_user.md`  
-before field mapping finalization / database design / app development.
+```powershell
+cd G:\RestaurantBusinessAnalytics
+$env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
+streamlit run restaurant_analytics\app.py
+```
 
-## Next step after your answers
+## Notes
 
-Step 2: confirmed field mapping + data dictionary + SQLite schema draft.
+- Real files in `data/source_copy/` are untouched
+- Dashboard metrics use working assumptions documented in `docs/calculation_rules_v1.md`

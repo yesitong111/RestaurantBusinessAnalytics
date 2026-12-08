@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def render() -> None:
-    page_header("指标口径说明", "明确工作假设与不可计算项，避免面试官误解演示金额")
+    page_header("指标口径说明", "与 docs/metrics_dictionary.md 保持一致 · 禁止展示无依据假指标")
     path = ROOT / "docs" / "metrics_dictionary.md"
     if path.exists():
         st.markdown(path.read_text(encoding="utf-8"))
@@ -21,11 +21,10 @@ def render() -> None:
     st.divider()
     st.markdown(
         """
-### 产品设计取舍（摘要）
-- 主 KPI 只展示：登记收入、公司回款、支出合计、已导入门店数
-- **不**把收入−支出称为净利润
-- **不**跨模板假装口径完全一致
-- **不**在无订单字段时展示客单价
-- **不**在无库存配方时计算毛利
+### V1.2 产品取舍
+- 主 KPI：登记收入、公司回款、支出合计、覆盖门店数
+- 不把收入−支出称为净利润
+- 演示模式与本地真实模式数据库隔离
+- 真实 Excel 仅可本地手动导入，不进 GitHub
 """
     )

@@ -7,17 +7,41 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from restaurant_analytics.config import is_demo_mode
 from restaurant_analytics.core.excel_reader import inspect_workbook, read_sheet_matrix
 from restaurant_analytics.core.import_service import confirm_import, preview_import
 from restaurant_analytics.database.db_manager import fetch_all, init_db
-from restaurant_analytics.ui_utils import page_header
+from restaurant_analytics.ui_utils import empty_state, page_header, rename_columns
 
 ROOT = Path(__file__).resolve().parents[2]
 
+FIELD_MAP_NOTES = """
+**字段映射说明（只读，按台账结构识别）**
+- 支出表：日期 / 一级目录 / 二级目录 / 金额 / 备注
+- 收入表模板：
+  - fruit_channels：美团/淘宝/京东/其他 → 登记收入
+  - simple_total：金额列 → 登记收入
+  - total_plus_sqb：金额 + 收钱吧 → 登记收入
+- 回款区：单独写入公司回款，不与登记收入合并
+"""
+
 
 def render() -> None:
-    page_header("数据导入", "预览 → 检查 → 确认导入；不直接覆盖数据库；不修改真实源文件")
+    page_header(
+        "数据导入",
+        "上传 → 预览 → 检查 → 确认导入；不会直接覆盖数据库；不会自动读取 source_copy",
+    )
     init_db()
+
+    st.markdown(
+        """
+        **上传说明**
+        - 支持 `.xlsx` 月度台账（含 支出 / 收入 / 汇总）
+        - 请使用副本，不要上传正在共用编辑的原共享表
+        - 真实模式需手动选择文件；系统不会自动导入 `data/source_copy`
+        """
+    )
+    st.info(FIELD_MAP_NOTES)
 
     stores = fetch_all(
         "SELECT store_code, brand_name, store_name, business_type FROM stores ORDER BY store_id"
@@ -29,7 +53,11 @@ def render() -> None:
     demo_dir = ROOT / "data" / "demo"
     demo_files = sorted(demo_dir.glob("demo_*.xlsx")) if demo_dir.exists() else []
 
-    source = st.radio("选择数据来源", ["上传文件", "演示数据目录"], horizontal=True)
+    options = ["上传文件"]
+    if is_demo_mode():
+        options.append("演示数据目录")
+    source = st.radio("选择数据来源", options, horizontal=True)
+
     uploaded = None
     selected_demo = None
     if source == "上传文件":
@@ -50,7 +78,7 @@ def render() -> None:
         work_path = Path(selected_demo)
 
     if work_path is None:
-        st.info("请先选择文件。演示请用 data/demo；真实副本仅本地只读分析，默认不进 Git。")
+        empty_state("请先选择文件", "演示模式可选 data/demo；本地真实模式请手动上传副本。")
         return
 
     info = inspect_workbook(work_path)
@@ -68,17 +96,16 @@ def render() -> None:
         default=[s for s in ["支出", "收入", "汇总"] if s in info.sheet_names],
     )
     for sheet in selected_sheets:
-        with st.expander(f"预览原始数据：{sheet}", expanded=(sheet == "支出")):
-            df = read_sheet_matrix(work_path, sheet)
-            st.dataframe(df.head(30), use_container_width=True)
+        with st.expander(f"预览：{sheet}", expanded=(sheet == "支出")):
+            st.dataframe(read_sheet_matrix(work_path, sheet).head(30), use_container_width=True)
 
     st.divider()
-    st.subheader("字段识别与门店确认")
+    st.subheader("识别结果与门店确认")
     preview = preview_import(work_path)
     guess = preview.get("store_code_guess")
     default_label = next((label for label, code in store_map.items() if code == guess), None)
     store_label = st.selectbox(
-        "导入归属门店",
+        "导入归属门店（不可猜测时请手动选择）",
         options=list(store_map.keys()),
         index=(list(store_map.keys()).index(default_label) if default_label else 0),
     )
@@ -97,7 +124,7 @@ def render() -> None:
     )
 
     if preview["duplicate_batches"]:
-        st.error("检测到相同文件指纹的历史批次。请先在导入历史中撤销旧批次。")
+        st.error("检测到相同文件指纹的历史批次。确认导入将被拒绝，请先撤销旧批次。")
         st.dataframe(pd.DataFrame(preview["duplicate_batches"]), use_container_width=True)
 
     st.subheader("数据检查结果")
@@ -105,13 +132,18 @@ def render() -> None:
     if not issues:
         st.success("未发现异常（或仅有可通过的提示）。")
     else:
-        st.dataframe(pd.DataFrame(issues), use_container_width=True, hide_index=True)
+        st.dataframe(rename_columns(pd.DataFrame(issues)), use_container_width=True, hide_index=True)
+        st.caption(f"共 {len(issues)} 条检查记录（业务含义问题不会被自动改正）")
 
     replace = st.checkbox("若同门店同月份已有导入批次，先撤销旧批次再导入", value=False)
-    if st.button("确认导入数据库", type="primary"):
+    confirm = st.checkbox("我已核对预览与检查结果，确认写入当前数据模式数据库", value=False)
+
+    if st.button("确认导入数据库", type="primary", disabled=not confirm):
         try:
             result = confirm_import(work_path, store_code=store_code, replace_same_period=replace)
-            st.success(f"导入成功，batch_id={result['batch_id']}，异常记录 {result['issue_count']} 条")
+            st.success(
+                f"导入成功：batch_id={result['batch_id']}，异常记录 {result['issue_count']} 条"
+            )
             st.json(result["metrics"])
         except Exception as exc:  # noqa: BLE001
             st.error(str(exc))

@@ -15,6 +15,7 @@ from restaurant_analytics.core.data_cleaner import (
 from restaurant_analytics.core.data_mapper import parse_workbook
 from restaurant_analytics.core.data_validator import validate_parsed
 from restaurant_analytics.core.excel_reader import inspect_workbook
+from restaurant_analytics.config import is_demo_mode, upload_dir
 from restaurant_analytics.database.db_manager import (
     DEFAULT_DB,
     execute,
@@ -25,7 +26,6 @@ from restaurant_analytics.database.db_manager import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-UPLOAD_DIR = ROOT / "data" / "processed" / "uploads"
 
 
 def preview_import(path: Path, store_code: Optional[str] = None) -> dict[str, Any]:
@@ -108,8 +108,9 @@ def confirm_import(
         for row in old:
             revoke_batch(row["batch_id"])
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    stored = UPLOAD_DIR / f"{info['sha256'][:16]}_{info['filename']}"
+    uploads = upload_dir()
+    uploads.mkdir(parents=True, exist_ok=True)
+    stored = uploads / f"{info['sha256'][:16]}_{info['filename']}"
     if path.resolve() != stored.resolve():
         shutil.copy2(path, stored)
 
@@ -238,14 +239,63 @@ def confirm_import(
         issue_params,
     )
 
+    execute(
+        "INSERT INTO operation_logs(action, batch_id, detail) VALUES (?, ?, ?)",
+        ("import", batch_id, info["filename"]),
+    )
     return {"batch_id": batch_id, "metrics": preview["metrics"], "issue_count": issue_count}
 
 
+def batch_impact(batch_id: int) -> dict[str, Any]:
+    init_db()
+    rows = fetch_all(
+        """
+        SELECT b.*, s.brand_name, s.store_name,
+               (s.brand_name || '·' || s.store_name) AS store_label
+        FROM import_batches b
+        LEFT JOIN stores s ON s.store_id = b.store_id
+        WHERE b.batch_id = ?
+        """,
+        (batch_id,),
+    )
+    if not rows:
+        return {}
+    b = dict(rows[0])
+    exp_n = fetch_all("SELECT COUNT(*) AS c FROM expense_lines WHERE batch_id=?", (batch_id,))[0]["c"]
+    inc_n = fetch_all("SELECT COUNT(*) AS c FROM income_daily WHERE batch_id=?", (batch_id,))[0]["c"]
+    rem_n = fetch_all(
+        "SELECT COUNT(*) AS c FROM income_remittance WHERE batch_id=?", (batch_id,)
+    )[0]["c"]
+    b["expense_rows"] = exp_n
+    b["income_rows"] = inc_n
+    b["remit_rows"] = rem_n
+    b["total_fact_rows"] = exp_n + inc_n + rem_n
+    return b
+
+
 def revoke_batch(batch_id: int) -> None:
+    impact = batch_impact(batch_id)
     with get_connection(DEFAULT_DB) as conn:
         conn.execute(
             "UPDATE import_batches SET status = 'revoked' WHERE batch_id = ?",
             (batch_id,),
+        )
+        conn.execute(
+            "INSERT INTO operation_logs(action, batch_id, detail) VALUES (?, ?, ?)",
+            (
+                "revoke_batch",
+                batch_id,
+                json.dumps(
+                    {
+                        "store_label": impact.get("store_label"),
+                        "coverage_start": impact.get("coverage_start"),
+                        "coverage_end": impact.get("coverage_end"),
+                        "total_fact_rows": impact.get("total_fact_rows"),
+                        "source_filename": impact.get("source_filename"),
+                    },
+                    ensure_ascii=False,
+                ),
+            ),
         )
         conn.commit()
 
@@ -265,7 +315,9 @@ def list_batches() -> list[dict[str, Any]]:
 
 
 def seed_demo_imports() -> list[dict[str, Any]]:
-    """Import all demo workbooks if DB has no imported batches yet."""
+    """Import demo workbooks only in demo mode, and only if DB has no imported batches."""
+    if not is_demo_mode():
+        return []
     init_db()
     existing = fetch_all("SELECT COUNT(*) AS c FROM import_batches WHERE status = 'imported'")
     if existing and existing[0]["c"] > 0:
@@ -286,3 +338,4 @@ def seed_demo_imports() -> list[dict[str, Any]]:
         if path.exists():
             results.append(confirm_import(path, store_code=code))
     return results
+

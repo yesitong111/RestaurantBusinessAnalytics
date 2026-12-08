@@ -92,6 +92,14 @@ CREATE TABLE IF NOT EXISTS quality_issues (
     FOREIGN KEY (batch_id) REFERENCES import_batches(batch_id)
 );
 
+CREATE TABLE IF NOT EXISTS operation_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action TEXT NOT NULL, -- revoke_batch|backup|restore|import
+    batch_id INTEGER,
+    detail TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_expense_store_date ON expense_lines(store_id, biz_date);
 CREATE INDEX IF NOT EXISTS idx_income_store_date ON income_daily(store_id, biz_date);
 CREATE INDEX IF NOT EXISTS idx_batches_hash ON import_batches(file_sha256);

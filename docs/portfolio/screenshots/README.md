@@ -1,27 +1,69 @@
-# Screenshots
+# 作品集页面截图说明
 
-本目录用于作品集页面截图与图表导出。
+本目录存放 V1.2 界面截图与图表导出。  
+**禁止**用与系统无关的静态假图冒充真实界面。  
+截图必须来自本机运行的 Streamlit 应用，并保留「演示模式（脱敏数据）」提示。
 
-## 已自动导出
+---
 
-运行：
+## 一、自动导出（图表素材，非整页 UI）
 
 ```powershell
+cd G:\RestaurantBusinessAnalytics
 $env:PYTHONPATH = "G:\RestaurantBusinessAnalytics"
 python scripts\export_portfolio_charts.py
 ```
 
-会生成交互式 HTML 图表与门店汇总 CSV（基于脱敏演示数据）。
+会生成基于脱敏演示数据的交互 HTML 与门店汇总 CSV，可用于案例说明中的图表引用。
 
-## 完整 UI 截图建议
+---
 
-1. 启动系统：`streamlit run restaurant_analytics\app.py`
-2. 依次打开：经营总览 / 门店分析 / 收入分析 / 支出分析 / 指标口径说明
-3. 将截图保存为：
-   - `01_dashboard.png`
-   - `02_store_analysis.png`
-   - `03_income_analysis.png`
-   - `04_expense_analysis.png`
-   - `05_metrics_glossary.png`
+## 二、人工 UI 截图（推荐，完整页面）
 
-截图中请保留顶部「当前为脱敏演示数据」提示。
+当前环境若无法稳定自动截取 Streamlit 整页，请按下列步骤手工截图。
+
+### 准备
+
+1. 双击项目根目录 `run_demo.bat`  
+2. 若总览无数据，在「经营总览」装载演示数据  
+3. 浏览器窗口建议宽度 ≥ 1280px  
+4. 侧边栏保持展开，确保可见分组导航与模式角标  
+
+### 必采清单（保存到本目录）
+
+| 文件名 | 页面 | 要点 |
+|--------|------|------|
+| `01_经营总览.png` | 经营总览 | KPI 卡片、筛选区、趋势图、门店汇总表 |
+| `02_门店分析.png` | 门店分析 | 单店选择、收入/支出、分类图 |
+| `03_收入分析.png` | 收入分析 | 按日/月或门店比较、明细区 |
+| `04_支出分析.png` | 支出分析 | 一级分类、趋势或对比、明细 |
+| `05_数据导入.png` | 数据导入 | 上传说明、预览或检查区 |
+| `06_数据质量.png` | 数据质量 | 异常类型与明细入口 |
+| `07_导入历史.png` | 导入历史 | 批次元数据、状态列 |
+
+可选补充：`08_数据库备份.png`、`09_指标口径说明.png`。
+
+### 命名兼容（英文）
+
+若工具链不便使用中文文件名，可同时另存：
+
+- `01_dashboard.png` … `07_import_history.png`
+
+但作品集正文优先引用上表中文文件名。
+
+### 注意事项
+
+- 截图中数字均为脱敏演示数据  
+- 不要截取含真实门店金额的本地模式界面用于公开作品集  
+- PNG 体积较大时可不入库 Git；保留本 README 与 HTML 图表即可，提交前自行判断  
+
+---
+
+## 三、已有自动导出文件（示例）
+
+运行导出脚本后可能出现：
+
+- `chart_income_trend.html`
+- `chart_store_income.html`
+- `chart_expense_mix.html`
+- `store_summary_table.csv`

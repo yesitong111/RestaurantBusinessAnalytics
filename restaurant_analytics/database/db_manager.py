@@ -5,9 +5,13 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from restaurant_analytics.config import db_path as config_db_path
+
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DB = ROOT / "data" / "processed" / "analytics.db"
 SCHEMA = Path(__file__).with_name("schema.sql")
+
+# Backward-compatible alias used by tests via monkeypatch
+DEFAULT_DB = config_db_path()
 
 DEMO_STORES = [
     ("fruit_east", "鲜切果坊", "东沙店", "果切"),
@@ -17,8 +21,15 @@ DEMO_STORES = [
 ]
 
 
+def resolve_db(db_path: Optional[Path] = None) -> Path:
+    if db_path is not None:
+        return Path(db_path)
+    # re-read in case monkeypatch replaced DEFAULT_DB
+    return Path(DEFAULT_DB) if DEFAULT_DB else config_db_path()
+
+
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
-    path = Path(db_path) if db_path else DEFAULT_DB
+    path = resolve_db(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
@@ -27,7 +38,7 @@ def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
 
 
 def init_db(db_path: Optional[Path] = None) -> Path:
-    path = Path(db_path) if db_path else DEFAULT_DB
+    path = resolve_db(db_path)
     schema_sql = SCHEMA.read_text(encoding="utf-8")
     with get_connection(path) as conn:
         conn.executescript(schema_sql)
